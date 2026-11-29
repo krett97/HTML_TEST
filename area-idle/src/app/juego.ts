@@ -1,15 +1,16 @@
 // El controlador: guarda el progreso (meta), arma cada partida, recibe los toques y avisa a la
 // escena (eventos de la partida) y a la interfaz (la vista, un store de Svelte).
 import { writable, type Readable } from 'svelte/store';
-import type { TalentId } from '../core/datos';
-import { buyTalent, chooseLevel, createMeta, finishRun, loadMeta, stats, type Meta } from '../core/meta';
+import { TALENT_BY_ID, type TalentId } from '../core/datos';
+import { buyTalent, chooseLevel, costOf, createMeta, finishRun, levelOf, loadMeta, stats, type Meta } from '../core/meta';
+import { quickPicks } from '../core/rapida';
 import { idleGoldPerMinute, idleReward, idleUnlocked } from '../core/inactivo';
 import { simulatePlay, type SimulatedPlay } from '../core/bot';
 import { claimableCount, claimBonus, claimMission, missionsUnlocked, rollDaily } from '../core/misiones';
 import { createSurvivalRun } from '../core/run';
 import { mejorar, type Intento, type PiezaId } from '../core/equipo';
 import { ENTRADAS_MAX, msHastaEntrada, nivelBaseOlas, refillEntradas, survivalUnlocked, usarEntrada } from '../core/supervivencia';
-import { bossOf, createGuardRun, createRun, moveCursor, startGuardRun, startRun, stepRun, updateGuardRun, type Run, type RunEvent } from '../core/run';
+import { applyStats, bossOf, createGuardRun, createRun, moveCursor, startGuardRun, startRun, stepRun, updateGuardRun, type Run, type RunEvent } from '../core/run';
 import { BRUJA_DESDE, CABALLERO_DESDE, ELEMENTO_DESDE, ENEMIES, GUARDIA, levelConfig, SACERDOTE_DESDE, type DamageType, type EnemyKind, type ZoneId } from '../core/datos';
 import { locale, detectLocale } from '../i18n';
 import type { AudioEngine, SoundId } from '../services/audio';
@@ -89,6 +90,18 @@ export interface Vista {
   muro: { vida: number; max: number; caido: boolean } | null;
   /** Sube en cada partida nueva (la escena se reinicia al verlo cambiar). */
   partida: number;
+  /**
+   * La barra de mejora rápida (en un nivel, no en la Supervivencia): sus botones con lo que cuestan y si te
+   * alcanza, y si va la pista de "toca para mejorar" (la primera vez que te alcanza).
+   */
+  rapida: { botones: BotonRapido[]; pista: boolean } | null;
+}
+
+export interface BotonRapido {
+  id: TalentId;
+  nuevo: boolean;
+  nivel: number;
+  costo: number;
 }
 
 type Listener = (events: RunEvent[], run: Run) => void;
@@ -126,6 +139,11 @@ export class Juego {
   private mejorando = false;
   /** Lo que tapa la barra de abajo de la pantalla principal (px): la escena sube la muralla para que se vea. */
   abajo = 0;
+  /** Lo mismo con la barra de mejora rápida de un nivel (px; se mide al verla, esto es lo esperado). */
+  abajoNivel = 96;
+  /** El oro del nivel que ya pasó a tu bolsa (cada baja paga al momento). */
+  private cobrado = 0;
+  private buyListeners: ((id: TalentId) => void)[] = [];
   private ultimaVista = 0;
 
   constructor(
@@ -312,6 +330,7 @@ export class Juego {
     }
     this.run = createRun(stats(this.meta), alto, this.meta.jugando, Date.now(), arriba);
     this.finOleadas = null;
+    this.cobrado = 0;
 
     this.premio = 0;
     this.toco = false;
@@ -331,6 +350,12 @@ export class Juego {
     if (run.guardia) return this.stepGuard(run, dt);
     if (this.fase !== 'jugando') return [];
     const events = stepRun(run, dt);
+    // En un nivel, el oro de cada baja va a tu bolsa al momento (así la barra de mejora rápida se enciende
+    // a mitad de la pelea); la Supervivencia paga al final.
+    if (!run.oleadas && run.oro > this.cobrado) {
+      this.meta.oro += run.oro - this.cobrado;
+      this.cobrado = run.oro;
+    }
     for (const e of events) {
       if (e.type === 'spawn' && run.t > 0) this.audio.play('aparece');
       else if (e.type === 'kill' && ENEMIES[e.kind].jefe) this.audio.play('jefeCae');
@@ -417,7 +442,7 @@ export class Juego {
     const pvpAntes = pvpUnlocked(this.meta);
     const supervivenciaAntes = survivalUnlocked(this.meta);
     const nivelAntes = this.meta.nivel;
-    this.premio = finishRun(this.meta, { oro: run.oro, reventados: run.reventados, gano, nivel: run.nivel.nivel, porTipo: run.porTipo, muroCaido: run.muro.caido, jefe: run.nivel.jefe?.kind ?? null, segundos: run.t });
+    this.premio = finishRun(this.meta, { oro: run.oro, cobrado: this.cobrado, reventados: run.reventados, gano, nivel: run.nivel.nivel, porTipo: run.porTipo, muroCaido: run.muro.caido, jefe: run.nivel.jefe?.kind ?? null, segundos: run.t });
     this.abrioInactivo = !antes && idleUnlocked(this.meta);
     this.abrioMisiones = !misionesAntes && missionsUnlocked(this.meta);
     this.abrioRanking = !rankingAntes && rankingUnlocked(this.meta);
@@ -488,6 +513,49 @@ export class Juego {
     }
     this.publish();
     return ok;
+  }
+
+  /**
+   * Un botón de la barra de mejora rápida, en medio del nivel: compra un nivel del talento y la partida lo
+   * toma al momento (la escena lo festeja). Si no alcanza, no hace nada (sin sonido de error: es fácil
+   * tocarlo de más al mantenerlo apretado).
+   */
+  quickBuy(id: TalentId): boolean {
+    const run = this.run;
+    if (this.fase !== 'jugando' || !run || run.oleadas || run.guardia) return false;
+    if (!buyTalent(this.meta, id)) return false;
+    applyStats(run, stats(this.meta));
+    this.audio.play('compra');
+    if (!this.meta.vistos.includes('rapida')) this.meta.vistos.push('rapida');
+    this.save();
+    for (const fn of this.buyListeners) fn(id);
+    this.publish();
+    return true;
+  }
+
+  /** La escena festeja cada compra de la barra rápida. */
+  onQuickBuy(fn: (id: TalentId) => void): () => void {
+    this.buyListeners.push(fn);
+    return () => (this.buyListeners = this.buyListeners.filter((l) => l !== fn));
+  }
+
+  /** La barra de mejora rápida midió `px` de alto: la escena sube la muralla para que no la tape. */
+  setLevelInset(px: number): void {
+    if (px > 0) this.abajoNivel = px;
+  }
+
+  /** Lo que la escena deja libre abajo en la partida que empieza (la Supervivencia no lleva barra). */
+  get reservaNivel(): number {
+    return this.siguiente === 'oleadas' ? 0 : this.abajoNivel;
+  }
+
+  private rapida(): Vista['rapida'] {
+    const run = this.run;
+    if (this.fase !== 'jugando' || !run || run.oleadas || run.guardia) return null;
+    const botones = quickPicks(this.meta).map((p) => ({ ...p, nivel: levelOf(this.meta, p.id), costo: costOf(TALENT_BY_ID[p.id], levelOf(this.meta, p.id)) }));
+    // La pista, la primera vez que algo te alcanza (y ya tocaste el campo: una pista a la vez).
+    const pista = !this.meta.vistos.includes('rapida') && this.toco && botones.some((b) => b.costo <= this.meta.oro);
+    return { botones, pista };
   }
 
   setSound(on: boolean): void {
@@ -775,6 +843,7 @@ export class Juego {
       // Una copia: la interfaz solo se entera de un cambio si recibe un objeto nuevo.
       meta: { ...this.meta, talentos: { ...this.meta.talentos }, ajustes: { ...this.meta.ajustes }, cuenta: { ...this.meta.cuenta }, misiones: { ...this.meta.misiones }, pvp: { ...this.meta.pvp }, equipo: { niveles: { ...this.meta.equipo.niveles }, suerte: { ...this.meta.equipo.suerte } }, supervivencia: { ...this.meta.supervivencia } },
       partida: this.partida,
+      rapida: this.rapida(),
     });
   }
 }

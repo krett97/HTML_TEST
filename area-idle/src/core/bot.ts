@@ -1,10 +1,11 @@
 // Un jugador simulado: juega el nivel elegido tocando donde hay más slimes y entre partidas compra en
 // el árbol. Si pierde, juega una vez el nivel anterior para juntar oro y vuelve a intentarlo. Lo usan
 // el simulador de balance (tools/simular.ts) y las pruebas.
-import { TALENTS, type EnemyKind } from './datos';
+import { TALENT_BY_ID, TALENTS, type EnemyKind } from './datos';
 import { claimBonus, claimMission, dailyProgress, permanentProgress, rollDaily } from './misiones';
 import { buyTalent, chooseLevel, costOf, finishRun, levelOf, stats, talentState, type Meta } from './meta';
-import { bestSpot, createRun, moveCursor, startRun, stepRun } from './run';
+import { quickPicks } from './rapida';
+import { applyStats, bestSpot, createRun, moveCursor, startRun, stepRun } from './run';
 
 /** Segundos que pasa un jugador entre partidas (ver el fin, comprar en el árbol). */
 export const PAUSA_ENTRE_PARTIDAS = 6;
@@ -24,21 +25,43 @@ export interface BotRun {
   compras: string[];
 }
 
-/** Juega una partida completa del nivel elegido; el bot mueve el círculo cada `cadaCuanto` segundos. */
-export function playRun(meta: Meta, seed: number, cadaCuanto = 1): { oro: number; reventados: number; gano: boolean; total: number; segundos: number; muroCaido: boolean; porTipo: Partial<Record<EnemyKind, number>>; jefe: EnemyKind | null } {
+/**
+ * Juega una partida completa del nivel elegido; el bot mueve el círculo cada `cadaCuanto` segundos. Con
+ * `rapida` (desde 0.25.0, como un jugador con la barra de mejora rápida), cada vez que mueve el círculo
+ * cobra lo que lleva y compra en la barra lo que le alcance; la partida toma lo comprado al momento.
+ */
+export function playRun(meta: Meta, seed: number, cadaCuanto = 1, rapida = true): { oro: number; cobrado: number; reventados: number; gano: boolean; total: number; segundos: number; muroCaido: boolean; porTipo: Partial<Record<EnemyKind, number>>; jefe: EnemyKind | null } {
   const run = createRun(stats(meta), BOT_FIELD_H, meta.jugando, seed);
   startRun(run);
   const dt = 1 / 30;
   let next = 0;
+  let cobrado = 0;
   while (!run.terminada) {
     if (run.t >= next) {
       const spot = bestSpot(run);
       moveCursor(run, spot.x, spot.y);
       next += cadaCuanto;
+      if (rapida) {
+        meta.oro += run.oro - cobrado;
+        cobrado = run.oro;
+        if (quickBuy(meta)) applyStats(run, stats(meta));
+      }
     }
     stepRun(run, dt);
   }
-  return { oro: run.oro, reventados: run.reventados, gano: run.gano, total: run.nivel.total, segundos: run.t, muroCaido: run.muro.caido, porTipo: run.porTipo, jefe: run.nivel.jefe?.kind ?? null };
+  return { oro: run.oro, cobrado, reventados: run.reventados, gano: run.gano, total: run.nivel.total, segundos: run.t, muroCaido: run.muro.caido, porTipo: run.porTipo, jefe: run.nivel.jefe?.kind ?? null };
+}
+
+/** Compra en la barra de mejora rápida, lo más barato de sus botones, mientras alcance. Dice si compró algo. */
+export function quickBuy(meta: Meta): boolean {
+  let compro = false;
+  for (;;) {
+    const opciones = quickPicks(meta).map((p) => ({ id: p.id, cost: costOf(TALENT_BY_ID[p.id], levelOf(meta, p.id)) }));
+    opciones.sort((a, b) => a.cost - b.cost);
+    const pick = opciones[0];
+    if (!pick || pick.cost > meta.oro || !buyTalent(meta, pick.id)) return compro;
+    compro = true;
+  }
 }
 
 /** Compra mientras alcance: siempre lo más barato que esté disponible. Devuelve qué compró. */

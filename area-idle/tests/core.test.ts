@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { playAndShop, simulatePlay } from '../src/core/bot';
+import { playAndShop, playRun, quickBuy, simulatePlay } from '../src/core/bot';
+import { quickPicks, RAPIDA } from '../src/core/rapida';
+import { applyStats } from '../src/core/run';
 import { activeGoldPerMinute, idleGoldPerMinute, idleReward, idleUnlocked } from '../src/core/inactivo';
 import { isBossLevel, JEFE, JEFES, bossFor, zoneOf, DESDE, INACTIVO, ROJO_DESDE, AZUL_DESDE, DAMAGE_TYPES, damageMultiplier, ENEMIES, levelConfig, PRIMERA_OLA, SECCIONES, TALENT_BY_ID, TALENTS } from '../src/core/datos';
 import { formatClock, formatNum } from '../src/core/format';
@@ -1908,5 +1910,68 @@ describe('claridad (0.24.0): menos enemigos que valen más, y el arquero que reb
     expect(danios[2]).toBeCloseTo(danios[0]! * REBOTE.danio * REBOTE.danio, 2);
     expect(danios[0]).toBeGreaterThan(0);
     expect(d).toBeGreaterThan(0);
+  });
+});
+
+describe('barra de mejora rápida (0.25.0)', () => {
+  it('al empezar solo Daño; después Daño y lo más barato; un aliado nuevo sale aunque cueste más', () => {
+    const m = createMeta();
+    expect(quickPicks(m)).toEqual([{ id: 'danio', nuevo: true }]);
+    m.talentos.danio = 1;
+    const ids = quickPicks(m).map((p) => p.id);
+    expect(ids).toHaveLength(RAPIDA.botones);
+    expect(ids[0]).toBe('danio');
+    // Lo más barato de lo que se abrió (Atraer slimes cuesta 6; Área y Cadencia, 8).
+    expect(ids[1]).toBe('slimes');
+    m.talentos = { danio: 3, radio: 1, slimes: 1, cadencia: 3 };
+    // El arquero (40) y el mago (200) ya se pueden abrir: primero el más barato.
+    expect(quickPicks(m)[1]).toEqual({ id: 'arqueros', nuevo: true });
+    m.talentos.arqueros = 1;
+    const conMago = quickPicks(m);
+    expect(conMago[1]).toEqual({ id: 'mago', nuevo: true });
+    expect(costOf(TALENT_BY_ID.mago, 0)).toBeGreaterThan(costOf(TALENT_BY_ID[conMago[2]!.id], levelOf(m, conMago[2]!.id)));
+    // Lo que está al máximo o con gemas no sale.
+    m.talentos = { danio: 100 };
+    expect(quickPicks(m).map((p) => p.id)).not.toContain('danio');
+    expect(quickPicks(m).every((p) => TALENT_BY_ID[p.id].moneda !== 'gemas')).toBe(true);
+  });
+  it('lo comprado a media partida se usa al momento: más daño, la muralla gana lo que subió, más tiempo, llega el caballero', () => {
+    const run = createRun(computeStats({ danio: 3 }), 600, 22, 5);
+    startRun(run);
+    run.muro.vida = run.muro.max - 10;
+    run.t = 12;
+    const antes = { ...run.muro };
+    applyStats(run, computeStats({ danio: 4, muralla: 2, tiempo: 1, caballero: 1 }));
+    expect(run.stats.danio).toBe(computeStats({ danio: 4 }).danio);
+    expect(run.muro.max).toBeGreaterThan(antes.max);
+    expect(run.muro.vida).toBeCloseTo(antes.vida + (run.muro.max - antes.max));
+    expect(run.stats.duracion).toBe(computeStats({ tiempo: 1 }).duracion);
+    expect(run.caballero).not.toBeNull();
+    expect(run.t).toBe(12);
+    // En un nivel de jefe se conserva el tiempo de más.
+    const jefe = createRun(computeStats({}), 600, 20, 5);
+    applyStats(jefe, computeStats({ tiempo: 1 }));
+    expect(jefe.stats.duracion).toBe(computeStats({ tiempo: 1 }).duracion + JEFE.extra);
+  });
+  it('el oro que ya se cobró en el nivel no se vuelve a sumar al terminar', () => {
+    const m = createMeta();
+    m.oro = 100;
+    finishRun(m, { oro: 40, cobrado: 40, reventados: 10, gano: false, nivel: 1 });
+    expect(m.oro).toBe(100);
+    finishRun(m, { oro: 40, cobrado: 30, reventados: 10, gano: false, nivel: 1 });
+    expect(m.oro).toBe(110);
+  });
+  it('el jugador simulado compra en la barra a media partida (y avanza)', () => {
+    const m = createMeta();
+    const r = playRun(m, 3);
+    // Cobra cada vez que mueve el círculo (lo de las últimas bajas, al terminar).
+    expect(r.cobrado).toBeGreaterThan(0);
+    expect(r.cobrado).toBeLessThanOrEqual(r.oro);
+    expect(levelOf(m, 'danio')).toBeGreaterThan(0);
+    const otro = createMeta();
+    expect(quickBuy(otro)).toBe(false);
+    otro.oro = 50;
+    expect(quickBuy(otro)).toBe(true);
+    expect(otro.oro).toBeLessThan(50);
   });
 });

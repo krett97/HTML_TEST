@@ -645,5 +645,10 @@
     "hielo": "Flechas de hielo",
     "normales": "Flechas normales",
     "cambiar": "cambiar"
+  },
+  "rapida": {
+    "nuevo": "¡Nuevo!",
+    "max": "Al máximo",
+    "pista": "¡Toca para mejorar!"
   }
 }

@@ -486,6 +486,34 @@ con la app cerrada: 27, 34, 49 y 59 a las 6, 12, 24 y 48 h (29, 35, 49, 59). En 
 las 3, 6, 12 y 24 h (igual). Por días: 39, 59, 67, 69 (39, 59, 59, 69). Supervivencia: 19–27 oleadas
 (20–28). La muralla cae algo menos (desierto: 12 veces en 4 horas; antes 23).
 
+## 5r. Barra de mejora rápida y oro al momento (desde 0.25.0)
+
+Antes, para mejorar había que salir del nivel, tocar Mejorar, elegir la pestaña, el nodo y comprar (unos
+5 toques), y el oro del nivel se cobraba al final: el momento "junté → compré → **veo** que revientan más
+rápido" casi no existía. Ahora:
+
+- **Cada baja paga al momento** a tu bolsa (arriba a la derecha se ve tu oro total; al terminar, el fin
+  sigue diciendo cuánto ganaste en el nivel). La Supervivencia sigue pagando al final.
+- **Abajo, durante el nivel, tres botones** (`src/core/rapida.ts`):
+  1. **Daño**, siempre (lo que más se nota).
+  2. Si hay **un aliado nuevo por abrir** (el arquero, el mago, el caballero…), sale con "¡Nuevo!" aunque
+     cueste más: es una meta a la vista.
+  3. El resto, **lo más barato** que ya se puede comprar (como juega el simulador). Lo que nunca compraste
+     lleva "¡Nuevo!".
+- Cada botón se **va llenando** con el oro que juntas y **brilla** cuando te alcanza (sin moverse, para no
+  fallar el dedo). Un toque compra un nivel; **mantenerlo apretado** sigue comprando, cada vez más rápido, y
+  mientras lo mantienes los botones no cambian de lugar.
+- **La partida lo usa al momento**: más daño, círculo más grande, más tiempo en el reloj, la muralla gana lo
+  que subió su máximo, y si compras al caballero (o al mago…) llega ya. En el campo, un anillo dorado y un
+  "+1" verde donde se nota (tu círculo o el aliado de esa rama), y el aliado destella.
+- La primera vez que algo te alcanza (y ya tocaste el campo), una pista: "¡Toca para mejorar!".
+- La escena sube la muralla lo que mide la barra (en la Supervivencia no hay barra).
+- **El árbol queda para quien quiera elegir**; la barra es para no salir de la pelea.
+
+El simulador ahora también compra en la barra a media partida (cada segundo cobra y compra lo más barato
+de sus botones). El ritmo casi no cambia: sin parar 29 a la hora, 38–39 a las 1.5–2 h; por días 39, 59,
+67, 69; jefes 20 → 11, 30 → 14, 40 → 68 intentos.
+
 ## 5e. Misiones, gemas moradas y Reliquias (desde 0.6.0)
 
 Al pasar el nivel 10 (al vencer al Rey Slime) se abren las **misiones**, que dan **gemas moradas**, la

@@ -417,9 +417,22 @@ export const circleActive = (run: Run): boolean => !run.guardia || run.manual < 
 /** Al comprar algo con la guardia andando: mismas tropas, nuevas estadísticas (y el oro por baja). */
 export function updateGuardRun(run: Run, base: Stats, oroPorBaja: number): void {
   if (!run.guardia) return;
-  run.stats = guardStats(base);
   run.guardia.oroPorBaja = oroPorBaja;
-  run.muro.max = run.muro.vida = run.stats.muro.vida;
+  applyStats(run, base);
+}
+
+/**
+ * Compraste algo con la partida andando (en la guardia, o con la barra de mejora rápida en un nivel): las
+ * mismas tropas con las estadísticas nuevas, desde ya. En un nivel, la muralla gana lo que subió su máximo
+ * (si no se cayó) y el reloj, lo que subió el tiempo; en la guardia la muralla se llena. Si acabas de
+ * comprar al caballero, al sacerdote o a la bruja, llegan.
+ */
+export function applyStats(run: Run, base: Stats): void {
+  const antes = run.muro.max;
+  run.stats = run.guardia ? guardStats(base) : run.oleadas ? { ...base, duracion: Infinity } : run.nivel.jefe ? { ...base, duracion: base.duracion + JEFE.extra } : base;
+  run.muro.max = run.stats.muro.vida;
+  if (run.guardia) run.muro.vida = run.muro.max;
+  else if (!run.muro.caido) run.muro.vida = Math.min(run.muro.max, run.muro.vida + Math.max(0, run.muro.max - antes));
   while (run.arcos.length < run.stats.arqueros.cantidad) run.arcos.push(0.3 + run.arcos.length * 0.2);
   run.arcos.length = run.stats.arqueros.cantidad;
   while (run.enredos.length < run.arcos.length) run.enredos.push(0);

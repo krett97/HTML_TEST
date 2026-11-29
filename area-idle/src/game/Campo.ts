@@ -3,7 +3,7 @@
 // controlador (app/juego.ts) en cada cuadro.
 import Phaser from 'phaser';
 import type { Juego } from '../app/juego';
-import { ENEMIES, levelConfig, type EnemyKind, type ZoneId } from '../core/datos';
+import { ENEMIES, levelConfig, TALENT_BY_ID, type EnemyKind, type TalentId, type ZoneId } from '../core/datos';
 import { formatNum } from '../core/format';
 import { crearFuenteNumeros, NUMEROS } from './numeros';
 import { tierDe } from '../core/equipo';
@@ -253,6 +253,7 @@ export class Campo extends Phaser.Scene {
       this.juego.onEvents((events, run) => this.dibujar(events, run)),
       this.juego.onPlay(() => this.nuevaPartida()),
       this.juego.onGuard(() => this.nuevaGuardia()),
+      this.juego.onQuickBuy((id) => this.festejarCompra(id)),
     );
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.unsub.forEach((off) => off()));
 
@@ -297,11 +298,16 @@ export class Campo extends Phaser.Scene {
     return 92 / pxPorUnidad;
   }
 
-  /** En la pantalla principal la cámara sube lo que tapa la barra de abajo (en un nivel, nada). */
+  /**
+   * La cámara sube lo que tapa la barra de abajo: la de la pantalla principal, o en un nivel la de mejora
+   * rápida (la Supervivencia no lleva barra).
+   */
   private levanteObjetivo(): number {
-    if (this.juego.fase !== 'arbol') return 0;
     const pxPorUnidad = this.game.canvas.getBoundingClientRect().width / FIELD_W || 1;
-    return Math.min(this.alto / 3, this.juego.abajo / pxPorUnidad);
+    if (this.juego.fase === 'arbol') return Math.min(this.alto / 3, this.juego.abajo / pxPorUnidad);
+    const run = this.juego.run;
+    if (this.juego.fase === 'jugando' && run && !run.oleadas && !run.guardia) return Math.min(this.alto / 4, this.juego.abajoNivel / pxPorUnidad);
+    return 0;
   }
 
   /** Flores, piedras y arbustos al azar sobre el pasto. */
@@ -353,11 +359,53 @@ export class Campo extends Phaser.Scene {
     this.aplicarEquipo();
     this.telas.forEach((t) => t?.destroy());
     this.telas = [];
+    // Si compraste a media partida con la muralla caída, siguen caídos.
+    if (run.muro.caido) {
+      for (const img of [this.muralla, this.torre]) img.setTint(0x8a8378);
+      const caido = (img: Phaser.GameObjects.Image, lado: number) => img.setTint(0x8a8a8a).setAngle(24 * lado).setAlpha(0.75);
+      if (this.mago.visible) caido(this.mago, -1);
+      if (this.sacerdote.visible) caido(this.sacerdote, 1);
+      this.arqueros.forEach((a, i) => caido(a, i % 2 ? 1 : -1));
+    }
+  }
+
+  /**
+   * Compraste con la barra de mejora rápida: un anillo dorado se abre donde se nota lo comprado (tu círculo,
+   * o el aliado de esa rama), sale un "+1" verde y el aliado destella.
+   */
+  private festejarCompra(id: TalentId): void {
+    const run = this.juego.run;
+    if (!run) return;
+    const seccion = TALENT_BY_ID[id].seccion;
+    const aliado: { p: { x: number; y: number }; img: Phaser.GameObjects.Image } | null =
+      seccion === 'mago' ? { p: wizardSpot(run), img: this.mago }
+      : seccion === 'sacerdote' ? { p: priestSpot(run), img: this.sacerdote }
+      : seccion === 'bruja' ? { p: witchSpot(run), img: this.bruja }
+      : seccion === 'caballero' && run.caballero ? { p: run.caballero, img: this.caballero }
+      : seccion === 'arqueros' && this.arqueros[0] ? { p: archerSpots(run)[0]!, img: this.arqueros[0] }
+      : null;
+    const img = aliado?.img;
+    const x = aliado ? aliado.p.x : this.cursorPos.x;
+    const y = aliado ? aliado.p.y - 18 : this.cursorPos.y;
+    this.anilloEn(x, y, 0xffd23f, 1.1);
+    this.time.delayedCall(90, () => this.anilloEn(x, y, 0xfff3a0, 0.8));
+    this.emisores.aparece.explode(10, x, y);
+    this.numero(x, y - 10, 1, 0x8dff6e, 15, '+');
+    if (img && img.visible && !run.muro.caido) {
+      img.setTint(0xfff3a0);
+      this.time.delayedCall(160, () => {
+        if (!this.juego.run?.muro.caido) img.clearTint();
+      });
+    }
   }
 
   private nuevaPartida(): void {
     this.limpiar();
-    const events = this.juego.start(this.alto, this.libreArriba());
+    // En un nivel la muralla sube sobre la barra de mejora rápida (y arriba no salen enemigos bajo el oro).
+    const pxPorUnidad = this.game.canvas.getBoundingClientRect().width / FIELD_W || 1;
+    this.levante = Math.min(this.alto / 4, this.juego.reservaNivel / pxPorUnidad);
+    this.cameras.main.setScroll(0, this.levante);
+    const events = this.juego.start(this.alto, this.levante + this.libreArriba());
     const run = this.juego.run!;
     this.decorar(run.nivel.zona);
     this.cursorPos.x = run.cursor.x;
@@ -417,8 +465,8 @@ export class Campo extends Phaser.Scene {
     this.juego.step(dt);
     this.aplicarEquipo();
     const run = this.juego.run;
-    // En guardia, si compraste tropas, se acomodan.
-    if (run?.guardia && (this.arqueros.length !== run.stats.arqueros.cantidad || this.mago.visible !== run.stats.mago.activo || this.sacerdote.visible !== run.stats.sacerdote.activo || this.bruja.visible !== run.stats.bruja.activo || this.caballero.visible !== !!run.caballero)) this.colocarTropas(run);
+    // Si compraste tropas (en guardia, o con la barra de mejora rápida en un nivel), se acomodan.
+    if (run && (this.arqueros.length !== run.stats.arqueros.cantidad || this.mago.visible !== run.stats.mago.activo || this.sacerdote.visible !== run.stats.sacerdote.activo || this.bruja.visible !== run.stats.bruja.activo || this.caballero.visible !== !!run.caballero)) this.colocarTropas(run);
     // La cámara sube (pantalla principal) o baja (un nivel) suave; en guardia, los enemigos no pasean bajo el oro.
     const objetivo = this.levanteObjetivo();
     if (Math.abs(objetivo - this.levante) > 0.05) {

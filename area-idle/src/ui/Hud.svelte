@@ -5,6 +5,7 @@
   import { t } from '../i18n';
   import { useJuego } from './context';
   import Icon from './Icon.svelte';
+  import Rapida from './Rapida.svelte';
 
   const juego = useJuego();
   const view = juego.view;
@@ -61,9 +62,10 @@
         <small>{$t(`zonas.${$view.zona}`)}{#if $view.jefe}<span class="es-jefe">&nbsp;· {$t('hud.jefe')}</span>{/if}</small>
         <strong>{$t('hud.nivel', { n: $view.nivel })}</strong>
       </div>
+      <!-- Tu bolsa: cada baja paga al momento (para la barra de mejora rápida). -->
       <div class="pill oro" data-testid="oro-partida">
         <Icon name="moneda" size={24} />
-        <span class="cifra">{formatGold($view.oroPartida)}</span>
+        <span class="cifra">{formatGold($view.meta.oro)}</span>
       </div>
     {/if}
   </div>
@@ -94,6 +96,7 @@
 {#if !$view.toco && $view.meta.partidas < 3 && !$view.auto.restante}
   <div class="pista" data-testid="pista"><Icon name="mano" size={30} /> {$t('hud.pista')}</div>
 {/if}
+<Rapida />
 {#if __PRUEBAS__}
   <button type="button" class="terminar" onclick={() => juego.endNow()} data-testid="terminar">⏭</button>
 {/if}
@@ -328,7 +331,7 @@
   .pista {
     position: absolute;
     left: 50%;
-    bottom: calc(96px + env(safe-area-inset-bottom));
+    bottom: calc(112px + env(safe-area-inset-bottom));
     translate: -50% 0;
     display: flex;
     align-items: center;

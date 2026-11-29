@@ -118,6 +118,8 @@ export interface RunResult {
   jefe?: EnemyKind | null;
   /** Cuánto duró (para el oro por minuto que de verdad ganas). */
   segundos?: number;
+  /** El oro que ya fue a tu bolsa durante el nivel (desde 0.25.0 cada baja paga al momento). */
+  cobrado?: number;
 }
 
 /** Segundos entre partidas (ver el fin, comprar) que cuentan para el oro por minuto. */
@@ -126,7 +128,7 @@ const PAUSA_PARTIDA = 6;
 export function finishRun(meta: Meta, r: RunResult): number {
   const s = stats(meta);
   const premio = r.gano ? Math.round(levelConfig(r.nivel).premio * s.premioMult * s.oroMult) : 0;
-  meta.oro += r.oro + premio;
+  meta.oro += Math.max(0, r.oro - (r.cobrado ?? 0)) + premio;
   // Lo que de verdad ganas por minuto (contando la pausa entre partidas), en promedio.
   if (r.segundos && r.segundos > 0) {
     const tasa = ((r.oro + premio) * 60) / (r.segundos + PAUSA_PARTIDA);

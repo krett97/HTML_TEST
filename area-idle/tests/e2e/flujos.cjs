@@ -29,6 +29,16 @@ async function fresh(browser, opts = {}) {
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') page.errors.push(m.text()); });
+  // Un punto del campo (en unidades) como fracción de la pantalla: en un nivel la cámara sube lo que mide la
+  // barra de mejora rápida.
+  await context.addInitScript(() => {
+    window.__aPantalla = (x, y) => {
+      const r = window.juego.run;
+      const px = document.querySelector('[data-testid=campo] canvas').getBoundingClientRect().width / 360;
+      const lev = window.juego.fase === 'jugando' && r && !r.oleadas && !r.guardia ? Math.min(r.h / 4, window.juego.abajoNivel / px) : 0;
+      return { x: x / 360, y: (y - lev) / r.h };
+    };
+  });
   if (init) await context.addInitScript(init);
   await page.goto(opts.url ?? URL);
   await page.waitForTimeout(1200);
@@ -68,7 +78,7 @@ async function flow(name, browser, fn, opts) {
     check(await page.getByTestId('pista').count(), 'no sale la pista de tocar');
     // Toca donde hay un slime (como lo haría alguien que juega).
     // Uno lejos del reloj y de la pista (si no, el toque cae sobre ellos).
-    const blanco = await page.evaluate(() => { const r = window.juego.run; const e = r.enemies.find((x) => x.y / r.h > 0.3 && x.y / r.h < 0.75 && x.x > 30 && x.x < 330) ?? r.enemies[0]; return { x: e.x / 360, y: e.y / r.h }; });
+    const blanco = await page.evaluate(() => { const r = window.juego.run; const e = r.enemies.find((x) => x.y / r.h > 0.3 && x.y / r.h < 0.75 && x.x > 30 && x.x < 330) ?? r.enemies[0]; return window.__aPantalla(e.x, e.y); });
     await page.tap(blanco.x, blanco.y);
     await page.waitForTimeout(300);
     check(!(await page.getByTestId('pista').count()), 'la pista no se fue al tocar');
@@ -88,6 +98,42 @@ async function flow(name, browser, fn, opts) {
     check(!(await page.getByTestId('talento-radio').count()), 'Área se ve antes de tiempo');
     await page.getByTestId('seccion-mago').click();
     check(await page.getByTestId('talento-mago').count(), 'no se ve el mago (con candado)');
+  });
+
+  await flow('barra de mejora rápida: el oro llega al momento, un toque compra y la partida lo usa', browser, async (page) => {
+    check(await page.getByTestId('rapida').count(), 'no está la barra de mejora rápida');
+    check(await page.getByTestId('rapida-danio').count(), 'no está Daño en la barra');
+    // Revienta slimes (apuntando con el juego) hasta juntar para Daño, sin salir del nivel.
+    for (let i = 0; i < 150 && (await page.evaluate(() => window.juego.meta.oro)) < 4; i++) {
+      await page.evaluate(() => { const r = window.juego.run; const e = r && r.enemies[0]; if (e) window.juego.tap(e.x, e.y); });
+      await page.waitForTimeout(100);
+    }
+    check((await page.evaluate(() => window.juego.fase)) === 'jugando', 'el nivel terminó antes de juntar para Daño');
+    check((await page.evaluate(() => window.juego.meta.oro)) >= 4, 'el oro de las bajas no llega a la bolsa al momento');
+    await page.getByTestId('pista-rapida').waitFor({ timeout: 3000 });
+    check((await page.getByTestId('oro-partida').textContent()).trim() !== '0', 'arriba no se ve el oro de la bolsa');
+    await page.getByTestId('rapida-danio').click();
+    await page.waitForTimeout(200);
+    const r = await page.evaluate(() => ({ nivel: window.juego.meta.talentos.danio, golpe: window.juego.run.stats.danio, fase: window.juego.fase }));
+    check(r.nivel === 1 && r.golpe === 4 && r.fase === 'jugando', `comprar en la barra no cambió la partida (${JSON.stringify(r)})`);
+    check(!(await page.getByTestId('pista-rapida').count()), 'la pista sigue después de comprar');
+    // Mantenerlo apretado sigue comprando.
+    await page.evaluate(() => { window.juego.meta.oro = 1e6; });
+    const antes = await page.evaluate(() => window.juego.meta.talentos.danio);
+    const box = await page.getByTestId('rapida-danio').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(1600);
+    await page.mouse.up();
+    const despues = await page.evaluate(() => window.juego.meta.talentos.danio);
+    check(despues - antes >= 4, `mantenerlo apretado no siguió comprando (${antes} → ${despues})`);
+    // Al terminar no se vuelve a cobrar lo del nivel (ya estaba en la bolsa).
+    const previo = await page.evaluate(() => ({ bolsa: window.juego.meta.oro, nivel: window.juego.run.oro }));
+    await page.getByTestId('terminar').click();
+    await page.waitForTimeout(300);
+    const fin = await page.evaluate(() => ({ bolsa: window.juego.meta.oro, nivel: window.juego.run.oro, fase: window.juego.fase }));
+    check(fin.fase === 'fin', 'no terminó el nivel');
+    check(Math.abs(fin.bolsa - (previo.bolsa + fin.nivel - previo.nivel)) < 1e-6, `al terminar se cobró de más (${JSON.stringify({ previo, fin })})`);
   });
 
   await flow('árbol: comprar abre lo siguiente y la partida usa lo comprado', browser, async (page) => {
@@ -142,7 +188,7 @@ async function flow(name, browser, fn, opts) {
     // Hasta 60 s (en una máquina cargada el reloj del nivel puede ir por delante de los toques).
     for (let i = 0; i < 120 && !(await page.getByTestId('fin').count()); i++) {
       // Toca donde haya un slime, como alguien que juega.
-      const b = await page.evaluate(() => { const r = window.juego.run; const e = r && r.enemies[0]; return e ? { x: e.x / 360, y: e.y / r.h } : null; });
+      const b = await page.evaluate(() => { const r = window.juego.run; const e = r && r.enemies[0]; return e ? window.__aPantalla(e.x, e.y) : null; });
       if (b) await page.tap(b.x, b.y);
       await page.waitForTimeout(500);
     }
@@ -269,10 +315,12 @@ async function flow(name, browser, fn, opts) {
     await page.waitForTimeout(600);
     check(await page.getByTestId('hud-auto').count(), 'en el nivel no se ve lo que le queda');
     // Sin tocar: el círculo se va solo, rápido, a donde están los slimes.
-    const inicio = await page.evaluate(() => { const r = window.juego.run; r.salieron = r.nivel.total; r.enemies = r.enemies.slice(0, 4); for (const e of r.enemies) { e.x = 310; e.y = 120; e.vx = 0; e.vy = 0; e.giro = 99; e.vida = e.vidaMax = 1e12; } r.cursor = { x: 60, y: 400 }; r.manual = 99; r.auto.falta = 0; return { ...r.cursor }; });
+    // Unos enemigos quietos arriba a la derecha (bajo la franja de arriba, que en un nivel baja con la barra de abajo).
+    const inicio = await page.evaluate(() => { const r = window.juego.run; window.__yBlanco = r.arriba + 40; r.salieron = r.nivel.total; r.enemies = r.enemies.slice(0, 4); for (const e of r.enemies) { e.x = 310; e.y = window.__yBlanco; e.vx = 0; e.vy = 0; e.giro = 99; e.vida = e.vidaMax = 1e12; } r.cursor = { x: 60, y: 400 }; r.manual = 99; r.auto.falta = 0; return { ...r.cursor }; });
     await page.waitForTimeout(1500);
     const luego = await page.evaluate(() => ({ ...window.juego.run.cursor }));
-    check(Math.hypot(luego.x - 310, luego.y - 120) < 40 && Math.hypot(luego.x - inicio.x, luego.y - inicio.y) > 80, `el círculo no fue solo y rápido (${JSON.stringify(luego)})`);
+    const yBlanco = await page.evaluate(() => window.__yBlanco);
+    check(Math.hypot(luego.x - 310, luego.y - yBlanco) < 40 && Math.hypot(luego.x - inicio.x, luego.y - inicio.y) > 80, `el círculo no fue solo y rápido (${JSON.stringify(luego)})`);
   });
 
   await flow('flechas de hielo (nivel 12): frenan, son de hielo y se pueden apagar', browser, async (page) => {
@@ -370,7 +418,7 @@ async function flow(name, browser, fn, opts) {
     // Lo dejamos casi sin vida y le tocamos encima.
     await page.evaluate(() => { const r = window.juego.run; const b = r.enemies.find((e) => e.kind === 'rey'); b.vida = 0.5; });
     for (let i = 0; i < 20 && !(await page.getByTestId('fin').count()); i++) {
-      const p = await page.evaluate(() => { const r = window.juego.run; const b = r.enemies.find((e) => e.kind === 'rey'); return b ? { x: b.x / 360, y: b.y / r.h } : null; });
+      const p = await page.evaluate(() => { const r = window.juego.run; const b = r.enemies.find((e) => e.kind === 'rey'); return b ? window.__aPantalla(b.x, b.y) : null; });
       if (p) await page.tap(p.x, p.y);
       await page.waitForTimeout(250);
     }

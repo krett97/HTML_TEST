@@ -645,5 +645,10 @@
     "hielo": "Ice arrows",
     "normales": "Normal arrows",
     "cambiar": "switch"
+  },
+  "rapida": {
+    "nuevo": "New!",
+    "max": "Maxed",
+    "pista": "Tap to upgrade!"
   }
 }
