@@ -110,9 +110,7 @@
 <Transicion />
 <Rapida />
 <Aviso />
-{#if __PRUEBAS__}
-  <button type="button" class="terminar" onclick={() => juego.endNow()} data-testid="terminar">⏭</button>
-{/if}
+
 
 <style>
   .auto-hud {
@@ -385,19 +383,5 @@
     50% {
       scale: 1.05;
     }
-  }
-  /* Modo pruebas: debajo del menú, a la derecha (no tapa nada del juego). */
-  .terminar {
-    position: absolute;
-    z-index: 6;
-    top: calc(206px + env(safe-area-inset-top));
-    right: 10px;
-    width: 36px;
-    height: 32px;
-    border: var(--borde);
-    border-radius: 10px;
-    background: var(--panel);
-    font-size: 14px;
-    opacity: 0.7;
   }
 </style>

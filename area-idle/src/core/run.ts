@@ -1015,7 +1015,7 @@ export function stepRun(run: Run, dt: number): RunEvent[] {
       }
     }
   } else if (!run.jefe && !run.oleadas) {
-    // Llega el resto de los slimes del nivel (más rápido con "Atraer slimes").
+    // Llega el resto de los slimes del nivel.
     const resto = run.nivel.total - Math.ceil(run.nivel.total * PRIMERA_OLA);
     run.acumulado += (resto / LLEGADA) * s.ritmo * step;
     while (run.acumulado >= 1 && run.salieron < run.nivel.total && run.enemies.length < MAX_VIVOS) {

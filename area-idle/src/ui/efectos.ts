@@ -7,7 +7,6 @@ import { computeStats, type Levels, type Stats } from '../core/stats';
 const uno = (n: number) => (Math.round(n * 10) / 10).toString();
 const VALOR: Partial<Record<TalentId, (s: Stats, l: Levels) => string>> = {
   danio: (s) => formatNum(s.danio),
-  slimes: (s) => `×${uno(s.ritmo)}`,
   botin: (s) => `×${uno(s.premioMult)}`,
   inactivo: (s) => `${Math.round(s.inactivo.eficiencia * 100)}%`,
   bolsa: (s) => String(s.inactivo.horas),

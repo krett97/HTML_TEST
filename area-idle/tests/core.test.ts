@@ -1834,9 +1834,9 @@ describe('barra de mejora rápida (0.25.0)', () => {
     const ids = quickPicks(m).map((p) => p.id);
     expect(ids).toHaveLength(RAPIDA.botones);
     expect(ids[0]).toBe('danio');
-    // Lo más barato de lo que se abrió (Atraer slimes cuesta 6; Área y Cadencia, 8).
-    expect(ids[1]).toBe('slimes');
-    m.talentos = { danio: 3, radio: 1, slimes: 1, cadencia: 3 };
+    // Lo más barato de lo que se abrió (Área y Cadencia cuestan 8; Ganancia de oro, 15).
+    expect(ids.slice(1)).toEqual(['radio', 'cadencia']);
+    m.talentos = { danio: 3, radio: 1, oro: 1, cadencia: 3 };
     // El arquero (40) y el mago (200) ya se pueden abrir: primero el más barato.
     expect(quickPicks(m)[1]).toEqual({ id: 'arqueros', nuevo: true });
     m.talentos.arqueros = 1;
@@ -1953,5 +1953,19 @@ describe('tu círculo descansa si no tocas (0.26.0)', () => {
     run.autoBoost = false;
     run.stats = { ...run.stats, autoapuntar: { velocidad: 12 } };
     expect(circleFiring(run)).toBe(false);
+  });
+});
+
+describe('sin "Atraer slimes" (0.26.1)', () => {
+  it('ya no está en el árbol; quien lo tenía recupera el oro que gastó (una vez)', () => {
+    expect(TALENTS.some((t) => (t.id as string) === 'slimes')).toBe(false);
+    expect(TALENT_BY_ID.oro.requiere).toEqual({ id: 'danio', nivel: 1 });
+    expect(TALENT_BY_ID.botin.requiere).toEqual({ id: 'oro', nivel: 1 });
+    const viejo = loadMeta({ nivel: 9, oro: 100, talentos: { danio: 5, slimes: 3 } });
+    // 6 + 12 + 22 = 40
+    expect(viejo.oro).toBe(140);
+    expect((viejo.talentos as Record<string, number>).slimes).toBeUndefined();
+    expect(loadMeta(JSON.parse(JSON.stringify(viejo))).oro).toBe(140);
+    expect(computeStats({}).ritmo).toBe(1);
   });
 });

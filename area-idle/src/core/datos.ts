@@ -139,7 +139,7 @@ export const BASE = {
   radio: 30,
   intervalo: 0.6,
   duracion: 20,
-  /** Multiplica la rapidez con que llegan los slimes del nivel (el talento "Atraer slimes" la sube). */
+  /** Multiplica la rapidez con que llegan los slimes del nivel (desde 0.26.1 siempre 1; las pruebas lo apagan con 0). */
   ritmo: 1,
   /** El mago: una explosión de fuego cuadrada (`lado` × `lado`) cada `intervalo` s, con `danio` veces tu daño. */
   mago: { intervalo: 2.2, lado: 40, danio: 1.5 },
@@ -454,7 +454,6 @@ export type TalentId =
   | 'radio'
   | 'cadencia'
   | 'tiempo'
-  | 'slimes'
   | 'oro'
   | 'botin'
   | 'inactivo'
@@ -527,14 +526,15 @@ export const TALENTS: TalentDef[] = [
   // ---- Jugador: tu área, donde caen las flechas ----
   { id: 'danio', seccion: 'jugador', icono: 'danio', max: 100, costo: { base: 4, crece: 1.4, tarde: { desde: 40, crece: 1.2 } }, requiere: null, raiz: true, pos: [0, 0] },
   { id: 'radio', seccion: 'jugador', icono: 'radio', max: 10, costo: { base: 8, crece: 2 }, requiere: { id: 'danio', nivel: 1 }, pos: [-1, 1] },
-  { id: 'slimes', seccion: 'jugador', icono: 'slimes', max: 10, costo: { base: 6, crece: 1.9 }, requiere: { id: 'danio', nivel: 1 }, pos: [0, 1] },
   { id: 'cadencia', seccion: 'jugador', icono: 'cadencia', max: 10, costo: { base: 8, crece: 2 }, requiere: { id: 'danio', nivel: 1 }, pos: [1, 1] },
   { id: 'tiempo', seccion: 'jugador', icono: 'tiempo', max: 10, costo: { base: 12, crece: 2.1 }, requiere: { id: 'radio', nivel: 2 }, pos: [-1, 2] },
-  { id: 'botin', seccion: 'jugador', icono: 'botin', max: 15, costo: { base: 20, crece: 1.8 }, requiere: { id: 'slimes', nivel: 2 }, pos: [0, 2] },
-  { id: 'oro', seccion: 'jugador', icono: 'oro', max: 15, costo: { base: 15, crece: 1.9 }, requiere: { id: 'slimes', nivel: 2 }, pos: [1, 2] },
+  // Ganancia de oro, en medio (desde 0.26.1 ocupa el lugar de "Atraer slimes", que se quitó); de ella salen
+  // el Botín y el oro mientras no juegas.
+  { id: 'oro', seccion: 'jugador', icono: 'oro', max: 15, costo: { base: 15, crece: 1.9 }, requiere: { id: 'danio', nivel: 1 }, pos: [0, 1] },
+  { id: 'botin', seccion: 'jugador', icono: 'botin', max: 15, costo: { base: 20, crece: 1.8 }, requiere: { id: 'oro', nivel: 1 }, pos: [0, 2] },
   // Oro mientras no juegas (se abre solo al llegar al nivel 3; estos lo mejoran).
-  { id: 'inactivo', seccion: 'jugador', icono: 'inactivo', max: 5, costo: { base: 40, crece: 2.2 }, requiere: { id: 'oro', nivel: 1 }, nivelMin: 3, pos: [1, 3] },
-  { id: 'bolsa', seccion: 'jugador', icono: 'bolsa', max: 6, costo: { base: 60, crece: 2 }, requiere: { id: 'inactivo', nivel: 1 }, pos: [2, 3] },
+  { id: 'inactivo', seccion: 'jugador', icono: 'inactivo', max: 5, costo: { base: 40, crece: 2.2 }, requiere: { id: 'oro', nivel: 1 }, nivelMin: 3, pos: [1, 2] },
+  { id: 'bolsa', seccion: 'jugador', icono: 'bolsa', max: 6, costo: { base: 60, crece: 2 }, requiere: { id: 'inactivo', nivel: 1 }, pos: [1, 3] },
   { id: 'autoapuntar', seccion: 'jugador', icono: 'autoapuntar', max: 5, costo: { base: 50, crece: 2.4 }, requiere: { id: 'radio', nivel: 3 }, pos: [-2, 2] },
 
   // ---- Mago: rectángulos de fuego ----

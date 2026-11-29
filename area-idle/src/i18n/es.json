@@ -52,10 +52,6 @@
       "nombre": "Daño",
       "efecto": "Daño {a} → {b}"
     },
-    "slimes": {
-      "nombre": "Atraer slimes",
-      "efecto": "Llegan ×{a} → ×{b} más rápido"
-    },
     "radio": {
       "nombre": "Área",
       "efecto": "Tamaño {a} → {b}"

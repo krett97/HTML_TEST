@@ -171,6 +171,17 @@ export function chooseLevel(meta: Meta, nivel: number): void {
   meta.jugando = Math.min(meta.nivel, Math.max(1, Math.floor(nivel)));
 }
 
+/**
+ * "Atraer slimes" se quitó en 0.26.1: a quien lo tenía se le devuelve el oro que gastó (6 ×1.9 por nivel).
+ * Como el talento ya no se guarda, se devuelve una sola vez.
+ */
+function devolucionAtraer(niveles: unknown): number {
+  const n = typeof niveles === 'number' && Number.isFinite(niveles) ? Math.min(10, Math.max(0, Math.floor(niveles))) : 0;
+  let oro = 0;
+  for (let i = 0; i < n; i++) oro += Math.ceil(6 * Math.pow(1.9, i));
+  return oro;
+}
+
 /** Carga un guardado, tolerando datos viejos o dañados (lo que no sirve vuelve a su valor inicial). */
 export function loadMeta(raw: unknown): Meta {
   const base = createMeta();
@@ -184,7 +195,7 @@ export function loadMeta(raw: unknown): Meta {
   }
   return {
     version: SAVE_VERSION,
-    oro: num(r.oro, 0),
+    oro: num(r.oro, 0) + devolucionAtraer((r.talentos as Record<string, unknown> | undefined)?.slimes),
     talentos,
     partidas: Math.floor(num(r.partidas, 0)),
     nivel: Math.max(1, Math.floor(num(r.nivel, 1))),

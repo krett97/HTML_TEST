@@ -18,7 +18,7 @@ sienta bien. Poco texto: lo que sigue se descubre jugando.
 ## 2. El ciclo: niveles con tiempo límite (desde 0.2.0)
 
 1. **Cada nivel trae una cantidad fija de slimes** (15 en el nivel 1, 8 más por nivel): el 30 % sale al
-   empezar y el resto llega en los siguientes 8 segundos (más rápido con "Atraer slimes"). Cada slime
+   empezar y el resto llega en los siguientes 8 segundos. Cada slime
    aparece con una **chispa** de estrellitas y un anillo blanco.
 2. **Hay que reventarlos todos antes de que se acabe el tiempo** (20 s; el talento Tiempo suma hasta 20 más).
    - **Lo logras:** "¡Nivel N superado!", con el oro juntado y un **premio** por el nivel. Se abre el
@@ -41,7 +41,7 @@ Nivel 5") y el oro. Ahí arriba no aparecen ni pasean slimes, para que nada qued
 
 | Sección | Ataque | Tipo de daño | Talentos |
 |---|---|---|---|
-| **Jugador** | Tu círculo: lluvia de flechas en el área | Físico | Daño (raíz), Área, Atraer slimes (llegan más rápido), Cadencia, Tiempo, Botín (premio por nivel), Ganancia de oro (todo el oro), Oro inactivo, Bolsa grande, Autoapuntado (5i) |
+| **Jugador** | Tu círculo: lluvia de flechas en el área | Físico | Daño (raíz), Área, Ganancia de oro (todo el oro; en medio desde 0.26.1, cuando se quitó "Atraer slimes"), Cadencia, Tiempo, Botín (premio por nivel), Oro inactivo, Bolsa grande, Autoapuntado (5i) |
 | **Mago** | Bola de fuego que revienta en un **cuadrado** (40 × 40) donde hay alguien | Fuego | Mago (raíz), Mago veloz, Fuego mágico, Explosión grande, Suelo en llamas (tierra quemada con borde de brasas), Fuego intenso |
 | **Arquero** (uno solo desde 0.24.0) | Flechas a **un objetivo a la vez**; con Más flechas, a 2, 3… 6 a la vez, y con Rebote cada flecha salta a otros | Físico (o hielo) | Arquero (raíz), Más flechas, Rebote, Arco veloz, Puntas de acero, Muralla reforzada, Flechas de hielo (desde el 12, ver 5p); ver 5q |
 | **Caballero** (desde el nivel 21) | Tajos **cuerpo a cuerpo**: camina por el campo y **frena** a los que marchan | Físico | Caballero (raíz), Tajo veloz, Espada, Coraza, Barrido, De pie otra vez, Mando (ver 5m) |
@@ -547,6 +547,11 @@ competía con el juego de verdad. Ahora **los niveles se encadenan solos** y hay
   el oro; el talento Autoapuntado no (solo apunta mientras andas cerca). Sin esto, dejar la app abierta rendía
   casi lo mismo que jugar: el ciclo baja a un nivel que tus tropas ganan solas y junta oro sin parar (en el
   simulador, 39 a las 3 h, igual que jugando 3 h seguidas).
+
+**0.26.1:** se quitó el talento **"Atraer slimes"** (poco valor y casi no se notaba): Ganancia de oro toma su lugar
+en medio del árbol del jugador (pide Daño 1) y de ella salen Botín y Oro inactivo; a quien lo tenía se le devuelve
+el oro que gastó. Y se quitó el botón de pruebas "⏭" (terminar el nivel ya), que con el ciclo continuo no tenía
+sentido.
 
 **Balance:** el simulador ya bajaba uno al perder; ahora sigue bajando si pierde el de abajo (casi no cambia:
 por días 39, 59, 67, 69). El perfil "1 h en la guardia" pasó a **"1 h con la app abierta sin tocar"**: 29, 39,

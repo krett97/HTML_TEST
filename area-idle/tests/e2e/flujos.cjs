@@ -46,12 +46,14 @@ async function fresh(browser, opts = {}) {
   // Desde 0.26.0 hay una sola pantalla: los ajustes están en "⋯", el árbol se abre con Mejorar (abajo) y
   // "jugar" vuelve a empezar el nivel que toca (como al volver de la Supervivencia).
   page.ajustes = async () => { await page.getByTestId('abrir-mas').click(); await page.getByTestId('abrir-ajustes').click(); };
+  // Termina el nivel ya (antes había un botón de pruebas; desde 0.26.1, no).
+  page.terminar = async () => { await page.evaluate(() => window.juego.endNow()); await page.waitForTimeout(50); };
   page.jugar = async () => { await page.evaluate(() => window.juego.restartLevel()); await page.waitForTimeout(200); };
   page.arbol = async () => { if (!(await page.getByTestId('arbol').count())) await page.getByTestId('mejorar').click(); };
   page.oro = async (n) => { await page.ajustes(); await page.getByTestId(`oro-${n}`).click(); await page.mouse.click(4, 4); await page.waitForTimeout(150); };
   page.comprar = async (id, veces = 1) => {
     await page.arbol();
-    const seccion = await page.evaluate((id) => ({ flechaHielo: 'arqueros', arcoRapido: 'arqueros', danio: 'jugador', radio: 'jugador', slimes: 'jugador', cadencia: 'jugador', botin: 'jugador', tiempo: 'jugador', oro: 'jugador', inactivo: 'jugador', autoapuntar: 'jugador', mago: 'mago', arqueros: 'arqueros', multiflecha: 'arqueros', masArqueros: 'arqueros', poder: 'reliquias', critico: 'reliquias', carcaj: 'reliquias', albanil: 'reliquias' })[id], id);
+    const seccion = await page.evaluate((id) => ({ flechaHielo: 'arqueros', arcoRapido: 'arqueros', danio: 'jugador', radio: 'jugador', cadencia: 'jugador', botin: 'jugador', tiempo: 'jugador', oro: 'jugador', inactivo: 'jugador', autoapuntar: 'jugador', mago: 'mago', arqueros: 'arqueros', multiflecha: 'arqueros', masArqueros: 'arqueros', poder: 'reliquias', critico: 'reliquias', carcaj: 'reliquias', albanil: 'reliquias' })[id], id);
     await page.getByTestId(`seccion-${seccion}`).click();
     await page.getByTestId(`talento-${id}`).click();
     for (let i = 0; i < veces; i++) await page.getByTestId('comprar').click();
@@ -93,7 +95,7 @@ async function flow(name, browser, fn, opts) {
     await page.waitForTimeout(2500);
     const reventados = await page.evaluate(() => window.juego.run.reventados);
     check(reventados > 0, 'en 2.5 s no reventó ningún slime');
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.waitForTimeout(300);
     const tr = page.getByTestId('transicion');
     check((await tr.count()) && (await tr.getAttribute('data-gano')) === 'false', 'no salió el letrero de "se acabó el tiempo"');
@@ -142,7 +144,7 @@ async function flow(name, browser, fn, opts) {
     // Al terminar no se vuelve a cobrar lo del nivel (ya estaba en la bolsa). Si ya lo ganó, espera al siguiente.
     await page.waitForFunction(() => !window.juego.transicion && window.juego.run && !window.juego.run.terminada, null, { timeout: 10000 });
     const previo = await page.evaluate(() => ({ bolsa: window.juego.meta.oro, nivel: window.juego.run.oro }));
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.waitForTimeout(300);
     const fin = await page.evaluate(() => ({ bolsa: window.juego.meta.oro, nivel: window.juego.run.oro }));
     check(await page.getByTestId('transicion').count(), 'no terminó el nivel');
@@ -150,7 +152,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('árbol: comprar abre lo siguiente y la partida usa lo comprado', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.oro(100);
     await page.comprar('danio', 2);
@@ -165,7 +167,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('tres secciones: mago con explosiones cuadradas y un arquero que tira a varios y rebota', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.oro(1000000);
     await page.comprar('danio', 3);
@@ -193,10 +195,10 @@ async function flow(name, browser, fn, opts) {
 
   await flow('niveles en ciclo: ganar sube solo al siguiente; perder baja uno; "Avanzar" apagado repite', browser, async (page) => {
     check((await page.getByTestId('nivel-partida').textContent()).includes('Nivel 1'), 'no dice Nivel 1');
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.oro(1000000);
-    for (const [id, n] of [['danio', 5], ['radio', 3], ['cadencia', 4], ['slimes', 3], ['tiempo', 3], ['arqueros', 1], ['multiflecha', 2]]) await page.comprar(id, n);
+    for (const [id, n] of [['danio', 5], ['radio', 3], ['cadencia', 4], ['tiempo', 3], ['arqueros', 1], ['multiflecha', 2]]) await page.comprar(id, n);
     await page.jugar();
     // Hasta 60 s (en una máquina cargada el reloj del nivel puede ir por delante de los toques).
     for (let i = 0; i < 120 && !(await page.getByTestId('transicion').count()); i++) {
@@ -212,7 +214,7 @@ async function flow(name, browser, fn, opts) {
     await page.waitForFunction(() => window.juego.run?.nivel.nivel === 2 && !window.juego.transicion, null, { timeout: 10000 });
     check((await page.getByTestId('nivel-partida').textContent()).includes('Nivel 2'), 'no pasó solo al nivel 2');
     // Perder el 2: baja al 1 para juntar oro.
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.waitForTimeout(300);
     check((await page.getByTestId('transicion').getAttribute('data-gano')) === 'false', 'terminar antes de tiempo debe perder');
     check((await page.getByTestId('transicion').textContent()).includes('Bajas al nivel 1'), 'no dice que baja al 1');
@@ -232,7 +234,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('oro mientras no juegas: se abre en el nivel 3 y se cobra al volver', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.getByTestId('abrir-mas').click();
     check(!(await page.getByTestId('ritmo-inactivo').count()), 'el oro inactivo se ve antes del nivel 3');
@@ -259,7 +261,6 @@ async function flow(name, browser, fn, opts) {
     // Los talentos: Oro inactivo sale de Ganancia de oro.
     await page.oro(1000000);
     await page.comprar('danio', 1);
-    await page.comprar('slimes', 2);
     await page.comprar('oro', 1);
     await page.getByTestId('talento-inactivo').click();
     await page.getByTestId('comprar').click();
@@ -268,7 +269,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('anuncio de oro: desde el nivel 3, da unos minutos de oro, luego espera; al volver, ×2 con anuncio', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.getByTestId('cerrar-arbol').click();
     check(!(await page.getByTestId('anuncio-oro').count()), 'el anuncio sale antes del nivel 3');
@@ -317,7 +318,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('autoapuntado por anuncio: media hora con el círculo apuntando solo (también en un nivel)', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.getByTestId('cerrar-arbol').click();
     check(!(await page.getByTestId('anuncio-auto').count()), 'el autoapuntado por anuncio sale antes del nivel 3');
@@ -345,7 +346,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('flechas de hielo (nivel 12): frenan, son de hielo y se pueden apagar', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     for (let i = 0; i < 11; i++) await page.getByTestId('mas-nivel').click();
@@ -364,7 +365,7 @@ async function flow(name, browser, fn, opts) {
     await page.evaluate(() => { const r = window.juego.run; r.salieron = r.nivel.total; r.enemies = r.enemies.slice(0, 1); const e = r.enemies[0]; Object.assign(e, { x: 180, y: 250, vida: 1e12, vidaMax: 1e12 }); r.cursor = { x: -999, y: -999 }; });
     await page.waitForTimeout(2500);
     check(await page.evaluate(() => { const r = window.juego.run; const e = r.enemies[0]; return !!e.lento && e.lento.hasta > r.t; }), 'la flecha de hielo no lo frenó');
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.getByTestId('seccion-arqueros').click();
     await page.getByTestId('flechas-modo').click();
@@ -373,7 +374,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('glosario: tipos de daño y enemigos (el azul, oculto hasta abrirlo)', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.getByTestId('abrir-mas').click(); await page.getByTestId('abrir-glosario').click();
     for (const tipo of ['fisico', 'fuego', 'hielo', 'energia', 'muerte', 'luz']) check(await page.getByTestId(`tipo-${tipo}`).count(), `falta el tipo ${tipo}`);
@@ -391,7 +392,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('slime rojo: desde el nivel 7 le tira piedras a la muralla; si cae, los aliados no atacan', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.oro(1000000);
     await page.comprar('danio', 3);
@@ -416,7 +417,7 @@ async function flow(name, browser, fn, opts) {
     await page.waitForTimeout(1600);
     const despues = await page.evaluate(() => window.juego.run.arrows.length);
     check(despues === 0 || despues < flechas, 'los arqueros siguen tirando con la muralla caída');
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.getByTestId('abrir-mas').click(); await page.getByTestId('abrir-glosario').click();
     const ficha = await page.getByTestId('enemigo-rojo').textContent();
@@ -424,7 +425,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('jefe del nivel 10: el Rey Slime con su barra de vida, se le vence y sale en el glosario', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     for (let i = 0; i < 9; i++) await page.getByTestId('mas-nivel').click();
@@ -458,7 +459,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('segunda zona: campo de batalla con goblins y lobos; el Lobo Blanco en el nivel 20', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     for (let i = 0; i < 10; i++) await page.getByTestId('mas-nivel').click();
@@ -469,7 +470,7 @@ async function flow(name, browser, fn, opts) {
     check((await page.getByTestId('nivel-partida').textContent()).includes('Campo de batalla'), 'la partida no dice Campo de batalla');
     const tipos = await page.evaluate(() => [...new Set(window.juego.run.enemies.map((e) => e.kind))]);
     check(tipos.every((k) => ['goblin', 'lobo'].includes(k)), `en el nivel 11 salieron: ${tipos.join(', ')}`);
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     for (let i = 0; i < 9; i++) await page.getByTestId('mas-nivel').click();
@@ -477,14 +478,14 @@ async function flow(name, browser, fn, opts) {
     await page.jugar();
     await page.waitForTimeout(500);
     check((await page.getByTestId('vida-jefe').textContent()).includes('Lobo Blanco'), 'el jefe del 20 no es el Lobo Blanco');
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.getByTestId('abrir-mas').click(); await page.getByTestId('abrir-glosario').click();
     for (const k of ['goblin', 'lobo', 'orco', 'orcoArquero', 'loboBlanco']) check(!(await page.getByTestId(`enemigo-${k}`).textContent()).includes('???'), `el glosario esconde a ${k}`);
   });
 
   await flow('tercera zona: Pradera amarilla con arañas y lobos negros; esqueletos y bandidos después', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     for (let i = 0; i < 20; i++) await page.getByTestId('mas-nivel').click();
@@ -495,7 +496,7 @@ async function flow(name, browser, fn, opts) {
     check((await page.getByTestId('nivel-partida').textContent()).includes('Pradera amarilla'), 'la partida no dice Pradera amarilla');
     const tipos = await page.evaluate(() => [...new Set(window.juego.run.enemies.map((e) => e.kind))]);
     check(tipos.every((k) => ['arana', 'loboNegro'].includes(k)), `en el nivel 21 salieron: ${tipos.join(', ')}`);
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     for (let i = 0; i < 4; i++) await page.getByTestId('mas-nivel').click();
@@ -505,7 +506,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('Esqueleto Mago en el 30, Desierto del 31 al 40 y el Líder de los bandidos en el 40', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     for (let i = 0; i < 29; i++) await page.getByTestId('mas-nivel').click();
@@ -513,7 +514,7 @@ async function flow(name, browser, fn, opts) {
     await page.jugar();
     await page.waitForTimeout(500);
     check((await page.getByTestId('vida-jefe').textContent()).includes('Esqueleto Mago'), 'el jefe del 30 no es el Esqueleto Mago');
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     await page.getByTestId('mas-nivel').click();
@@ -523,7 +524,7 @@ async function flow(name, browser, fn, opts) {
     await page.waitForTimeout(500);
     const tipos = await page.evaluate(() => [...new Set(window.juego.run.enemies.map((e) => e.kind))]);
     check(tipos.every((k) => ['escorpion', 'bandidoDesierto'].includes(k)), `en el nivel 31 salieron: ${tipos.join(', ')}`);
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     for (let i = 0; i < 9; i++) await page.getByTestId('mas-nivel').click();
@@ -531,14 +532,14 @@ async function flow(name, browser, fn, opts) {
     await page.jugar();
     await page.waitForTimeout(500);
     check((await page.getByTestId('vida-jefe').textContent()).includes('Líder de los bandidos'), 'el jefe del 40 no es el Líder de los bandidos');
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.getByTestId('abrir-mas').click(); await page.getByTestId('abrir-glosario').click();
     for (const k of ['escorpion', 'bandidoDesierto', 'minotauro', 'ciclope', 'esqueletoMago', 'liderBandido']) check(!(await page.getByTestId(`enemigo-${k}`).textContent()).includes('???'), `el glosario esconde a ${k}`);
   });
 
   await flow('Montaña de piedra del 41 al 50 y el Dragón de acero en el 50', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     for (let i = 0; i < 40; i++) await page.getByTestId('mas-nivel').click();
@@ -548,7 +549,7 @@ async function flow(name, browser, fn, opts) {
     await page.waitForTimeout(500);
     const tipos = await page.evaluate(() => [...new Set(window.juego.run.enemies.map((e) => e.kind))]);
     check(tipos.every((k) => ['guerreroHierro', 'golem'].includes(k)), `en el nivel 41 salieron: ${tipos.join(', ')}`);
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     for (let i = 0; i < 9; i++) await page.getByTestId('mas-nivel').click();
@@ -556,7 +557,7 @@ async function flow(name, browser, fn, opts) {
     await page.jugar();
     await page.waitForTimeout(500);
     check((await page.getByTestId('vida-jefe').textContent()).includes('Dragón de acero'), 'el jefe del 50 no es el Dragón de acero');
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.getByTestId('abrir-mas').click(); await page.getByTestId('abrir-glosario').click();
     for (const k of ['guerreroHierro', 'golem', 'arqueroHierro', 'dragoncito', 'dragonAcero']) check(!(await page.getByTestId(`enemigo-${k}`).textContent()).includes('???'), `el glosario esconde a ${k}`);
@@ -564,7 +565,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('caballero (nivel 21) y sacerdote (nivel 31): sus pestañas, pelea en el campo y cura la muralla', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     check(!(await page.getByTestId('seccion-caballero').count()), 'la pestaña del caballero se ve antes del nivel 21');
     await page.ajustes();
@@ -588,7 +589,7 @@ async function flow(name, browser, fn, opts) {
     await page.evaluate(() => { const r = window.juego.run; const k = r.caballero; r.enemies = []; r.salieron = r.nivel.total; r.enemies.push({ id: 99999, kind: 'verde', x: k.x + 30, y: k.y - 40, vx: 0, vy: 0, vida: 1e9, vidaMax: 1e9, giro: 99 }); });
     await page.waitForTimeout(2500);
     check(await page.evaluate(() => { const e = window.juego.run.enemies.find((x) => x.id === 99999); return !!e && e.vida < 1e9; }), 'el caballero no le pegó al enemigo de enfrente');
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     // El sacerdote, en el 31: cura la muralla.
     await page.ajustes();
@@ -609,7 +610,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('bruja (nivel 41) y elemento de tu círculo (nivel 45, con anuncio)', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     for (let i = 0; i < 40; i++) await page.getByTestId('mas-nivel').click();
@@ -657,7 +658,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('Supervivencia (nivel 26) y Herrería: oleadas, Runas y mejoras que a veces fallan', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     for (let i = 0; i < 24; i++) await page.getByTestId('mas-nivel').click();
@@ -708,7 +709,7 @@ async function flow(name, browser, fn, opts) {
     check(bajaron.length > 0 && bajaron.every(Boolean), 'los de la oleada no bajan hacia la muralla');
     await page.waitForTimeout(4500);
     const bote = await page.evaluate(() => window.juego.run.oleadas.bote);
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.waitForTimeout(300);
     check(await page.getByTestId('fin-oleadas').count(), 'no sale el resultado de la Supervivencia');
     check((await page.evaluate(() => window.juego.meta.runas)) === runas + bote, 'no se sumaron las Runas del bote');
@@ -716,13 +717,13 @@ async function flow(name, browser, fn, opts) {
     await page.getByTestId('mejorar').click();
     await page.jugar();
     await page.waitForTimeout(300);
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.waitForTimeout(300);
     check(!(await page.getByTestId('fin-oleadas').count()), 'un nivel normal muestra el resultado de la Supervivencia');
   });
 
   await flow('modo pruebas: "+10 min de juego" avanza la partida como si hubieras jugado', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     await page.getByTestId('jugar-10-min').click();
@@ -737,7 +738,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('guardado: al recargar se queda el oro y el árbol, y el juego sigue en un nivel', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.oro(100);
     await page.comprar('danio', 1);
@@ -753,7 +754,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('reiniciar desde cero', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.oro(100);
     await page.comprar('danio', 2);
@@ -772,7 +773,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('misiones del nivel 11: diarias y permanentes dan gemas que compran Reliquias', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     check(!(await page.getByTestId('abrir-misiones').count()), 'las misiones se ven antes del nivel 11');
     check(!(await page.getByTestId('seccion-reliquias').count()), 'las Reliquias se ven antes del nivel 11');
@@ -816,7 +817,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('ranking del nivel 17 sin conexión: tu fila y tu nombre', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     for (let i = 0; i < 15; i++) await page.getByTestId('mas-nivel').click();
@@ -839,7 +840,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('ranking compartido (en Claude): tabla ordenada, tu fila se escribe y la basura no entra', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     for (let i = 0; i < 17; i++) await page.getByTestId('mas-nivel').click();
@@ -880,7 +881,7 @@ async function flow(name, browser, fn, opts) {
   });
 
   await flow('PvP del nivel 19: liga de 100, pelea con batalla, intentos, tienda y fin de semana', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.ajustes();
     for (let i = 0; i < 17; i++) await page.getByTestId('mas-nivel').click();
@@ -983,13 +984,13 @@ async function flow(name, browser, fn, opts) {
     check(!(await page.evaluate(() => window.juego.pausado)), 'al cerrar el menú sigue en pausa');
     // Sin tocar nada, los niveles se encadenan solos.
     const partidas = await page.evaluate(() => window.juego.meta.partidas);
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.waitForFunction((p) => window.juego.meta.partidas > p && window.juego.run && !window.juego.run.terminada && !window.juego.transicion, partidas, { timeout: 12000 });
     check(await page.getByTestId('reloj').count(), 'no siguió solo el siguiente nivel');
   });
 
   await flow('autoapuntado: el círculo va solo (despacio) y tocar lo lleva al instante', browser, async (page) => {
-    await page.getByTestId('terminar').click();
+    await page.terminar();
     await page.getByTestId('mejorar').click();
     await page.oro(10000);
     await page.comprar('danio', 1);
@@ -1017,12 +1018,12 @@ async function flow(name, browser, fn, opts) {
     await flow(`pantalla ${w}×${h}: nada se sale`, browser, async (page) => {
       const desborda = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight);
       check(!(await desborda()), 'la partida se desborda');
-      await page.getByTestId('terminar').click();
+      await page.terminar();
       await page.waitForTimeout(300);
       check(!(await desborda()), 'el fin se desborda');
       await page.getByTestId('mejorar').click();
       await page.oro(1000000);
-      for (const id of ['danio', 'radio', 'slimes', 'cadencia']) await page.comprar(id, 3);
+      for (const id of ['danio', 'radio', 'oro', 'cadencia']) await page.comprar(id, 3);
       await page.ajustes();
       for (let i = 0; i < 18; i++) await page.getByTestId('mas-nivel').click();
       await page.mouse.click(4, 4);
@@ -1058,7 +1059,7 @@ async function flow(name, browser, fn, opts) {
 
   await flow('versión para compartir: sin botones de pruebas', browser, async (page) => {
     check(await page.getByTestId('reloj').count(), 'el archivo no arrancó');
-    check(!(await page.getByTestId('terminar').count()), 'trae el botón de terminar de pruebas');
+    check(!(await page.getByTestId('terminar').count()), 'trae un botón de terminar el nivel');
   }, { url: 'file://' + path.resolve(__dirname, '../../dist-archivo/campo-de-slimes.html') });
 
   await browser.close();

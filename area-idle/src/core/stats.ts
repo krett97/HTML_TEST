@@ -49,7 +49,6 @@ const lv = (levels: Levels, id: TalentId) => levels[id] ?? 0;
 export function computeStats(levels: Levels, equipo: EquipoNiveles = {}, elemento: DamageType = 'fisico', flechasHielo = true): Stats {
   const eq = bonosEquipo(equipo);
   const danio = lv(levels, 'danio');
-  const slimes = lv(levels, 'slimes');
   // Daño: +1 por nivel y se duplica cada 10 niveles. El mago, el fuego y los arqueros pegan en proporción.
   // Poder ancestral (Reliquia): +10 % a todo el daño por nivel.
   // Mando (el caballero, el líder): +5 % a todo el daño por nivel (solo si tienes al caballero).
@@ -65,7 +64,8 @@ export function computeStats(levels: Levels, equipo: EquipoNiveles = {}, element
     radio: BASE.radio * (1 + 0.1 * lv(levels, 'radio')),
     intervalo: BASE.intervalo * Math.pow(CIRCULO.cadencia, lv(levels, 'cadencia')),
     duracion: BASE.duracion + 2 * lv(levels, 'tiempo'),
-    ritmo: BASE.ritmo * Math.pow(1.2, slimes),
+    // (Lo subía "Atraer slimes", que se quitó en 0.26.1: ahora siempre es el de base.)
+    ritmo: BASE.ritmo,
     oroMult: (1 + ORO_TALENTOS.oro * lv(levels, 'oro')) * eq.oro,
     premioMult: 1 + ORO_TALENTOS.botin * lv(levels, 'botin'),
     inactivo: {
