@@ -1,7 +1,7 @@
 // Una partida: el campo, los enemigos que aparecen y pasean, tu círculo donde caen flechas, el mago
 // con sus explosiones de fuego cuadradas y los arqueros que tiran a un objetivo a la vez. Lógica pura: la escena
 // llama a stepRun cada cuadro (a través del controlador) y dibuja los eventos.
-import { AUTO_ANUNCIO, AUTOAPUNTAR, CLARIDAD, CONTACTO, HIELO, damageMultiplier, effectiveness, ENEMIES, GUARDIA, JEFE, JEFES, cargaNivel, levelConfig, ORDEN_JEFES, oroNivel, ataqueNivel, REBOTE, vidaNivel, LLEGADA, MAX_VIVOS, MAX_VIVOS_OLEADAS, PRIMERA_OLA, type BossDef, type DamageType, type EnemyKind, type LevelConfig, type ProjectileKind } from './datos';
+import { AUTO_ANUNCIO, AUTOAPUNTAR, CIRCULO, CLARIDAD, CONTACTO, HIELO, damageMultiplier, effectiveness, ENEMIES, JEFE, JEFES, cargaNivel, levelConfig, ORDEN_JEFES, oroNivel, ataqueNivel, REBOTE, vidaNivel, LLEGADA, MAX_VIVOS, MAX_VIVOS_OLEADAS, PRIMERA_OLA, type BossDef, type DamageType, type EnemyKind, type LevelConfig, type ProjectileKind } from './datos';
 import { between, createRng, type Rng } from './rng';
 import type { Stats } from './stats';
 
@@ -213,8 +213,6 @@ export interface Run {
   reventados: number;
   terminada: boolean;
   rng: Rng;
-  /** Modo guardia (fuera de los niveles): oro fijo por baja y cuándo sale el siguiente. null en un nivel. */
-  guardia: { oroPorBaja: number; falta: number } | null;
   /** Supervivencia: oleada actual, tiempo que le queda, pausa entre oleadas, oleadas aguantadas y Runas juntadas. */
   oleadas: Oleadas | null;
   /** El caballero (si lo tienes): dónde está, su vida, lo que le falta para el siguiente tajo y, si cayó, para volver. */
@@ -277,7 +275,8 @@ export function createRun(base: Stats, h: number, nivel = 1, seed = Date.now(), 
     muro: { vida: stats.muro.vida, max: stats.muro.vida, caido: false, reparado: false },
     porTipo: {},
     cursor: { x: FIELD_W / 2, y: (alto - ALLY_ROW) / 2 },
-    manual: Infinity,
+    // Segundos desde que tocaste (al empezar, como si acabaras de tocar: el círculo dispara).
+    manual: 0,
     auto: { tx: FIELD_W / 2, ty: (alto - ALLY_ROW) / 2, falta: 0 },
     // El primer disparo sale enseguida.
     disparo: 0.15,
@@ -292,7 +291,6 @@ export function createRun(base: Stats, h: number, nivel = 1, seed = Date.now(), 
     reventados: 0,
     terminada: false,
     rng: createRng(seed),
-    guardia: null,
     oleadas: null,
     caballero: stats.caballero.activo ? nuevoCaballero(stats, alto) : null,
     sacerdote: stats.sacerdote.activo ? { disparo: stats.sacerdote.intervalo * 0.6, cura: stats.sacerdote.cadaCura } : null,
@@ -384,55 +382,22 @@ function stepWaves(run: Run, step: number, events: RunEvent[]): void {
   }
 }
 
-/** El nivel cuyos enemigos salen en guardia: el más alto ya superado que no sea de jefe. */
-export function guardLevel(nivelAbierto: number): number {
-  const n = Math.max(1, nivelAbierto - 1);
-  return levelConfig(n).jefe ? Math.max(1, n - 1) : n;
-}
-
-/** Las estadísticas de la guardia: sin límite de tiempo. */
-const guardStats = (base: Stats): Stats => ({ ...base, duracion: Infinity });
-
-/**
- * Modo guardia (la pantalla principal): tus tropas contra pocos enemigos del nivel `nivel`, sin tiempo, sin
- * perder y sin que le peguen a la muralla. Cada baja da `oroPorBaja`. Tu círculo descansa hasta que tocas
- * el campo; entonces dispara donde tocaste, hasta `GUARDIA.reposo` s después del último toque.
- */
-export function createGuardRun(base: Stats, h: number, nivel: number, oroPorBaja: number, seed = Date.now(), arriba = MARGIN): Run {
-  const run = createRun(guardStats(base), h, guardLevel(nivel), seed, arriba);
-  run.guardia = { oroPorBaja, falta: GUARDIA.cada };
-  run.cursor = { x: -999, y: -999 };
-  return run;
-}
-
 /** Qué tan rápido va (y ataca) un enemigo: 1 normal; menos si lo frenó una flecha de hielo (a los jefes, la mitad del freno). */
 export function slowFactor(run: Run, e: Enemy): number {
   if (!e.lento || e.lento.hasta <= run.t) return 1;
   return ENEMIES[e.kind].jefe ? 1 - (1 - e.lento.f) / 2 : e.lento.f;
 }
 
-/** ¿Tu círculo está disparando? En un nivel, siempre; en guardia, solo un rato después de tocar. */
-export const circleActive = (run: Run): boolean => !run.guardia || run.manual < GUARDIA.reposo || (run.autoBoost && run.enemies.length > 0);
-
-/** Al comprar algo con la guardia andando: mismas tropas, nuevas estadísticas (y el oro por baja). */
-export function updateGuardRun(run: Run, base: Stats, oroPorBaja: number): void {
-  if (!run.guardia) return;
-  run.guardia.oroPorBaja = oroPorBaja;
-  applyStats(run, base);
-}
-
 /**
- * Compraste algo con la partida andando (en la guardia, o con la barra de mejora rápida en un nivel): las
- * mismas tropas con las estadísticas nuevas, desde ya. En un nivel, la muralla gana lo que subió su máximo
- * (si no se cayó) y el reloj, lo que subió el tiempo; en la guardia la muralla se llena. Si acabas de
- * comprar al caballero, al sacerdote o a la bruja, llegan.
+ * Compraste algo con la partida andando (con la barra de mejora rápida, en el árbol…): las mismas tropas con
+ * las estadísticas nuevas, desde ya. La muralla gana lo que subió su máximo (si no se cayó) y el reloj, lo
+ * que subió el tiempo. Si acabas de comprar al caballero, al sacerdote o a la bruja, llegan.
  */
 export function applyStats(run: Run, base: Stats): void {
   const antes = run.muro.max;
-  run.stats = run.guardia ? guardStats(base) : run.oleadas ? { ...base, duracion: Infinity } : run.nivel.jefe ? { ...base, duracion: base.duracion + JEFE.extra } : base;
+  run.stats = run.oleadas ? { ...base, duracion: Infinity } : run.nivel.jefe ? { ...base, duracion: base.duracion + JEFE.extra } : base;
   run.muro.max = run.stats.muro.vida;
-  if (run.guardia) run.muro.vida = run.muro.max;
-  else if (!run.muro.caido) run.muro.vida = Math.min(run.muro.max, run.muro.vida + Math.max(0, run.muro.max - antes));
+  if (!run.muro.caido) run.muro.vida = Math.min(run.muro.max, run.muro.vida + Math.max(0, run.muro.max - antes));
   while (run.arcos.length < run.stats.arqueros.cantidad) run.arcos.push(0.3 + run.arcos.length * 0.2);
   run.arcos.length = run.stats.arqueros.cantidad;
   while (run.enredos.length < run.arcos.length) run.enredos.push(0);
@@ -450,13 +415,6 @@ export function applyStats(run: Run, base: Stats): void {
   }
   if (run.stats.sacerdote.activo && !run.sacerdote) run.sacerdote = { disparo: run.stats.sacerdote.intervalo * 0.6, cura: run.stats.sacerdote.cadaCura };
   if (run.stats.bruja.activo && !run.bruja) run.bruja = { rayo: run.stats.bruja.intervalo * 0.4 };
-}
-
-/** Los primeros enemigos de la guardia. */
-export function startGuardRun(run: Run): RunEvent[] {
-  const events: RunEvent[] = [];
-  for (let i = 0; i < GUARDIA.iniciales; i++) spawn(run, events);
-  return events;
 }
 
 /** Dónde está parado el mago: arriba de la torre, a la izquierda (los pies, detrás de las almenas). */
@@ -562,8 +520,8 @@ function blockedByKnight(run: Run, e: Enemy): boolean {
 
 /**
  * El caballero: va hacia el enemigo más adelantado de los cercanos (no alcanza a los que vuelan ni a los
- * enterrados), le da tajos (a varios si tiene Barrido) y, mientras lo tocan, recibe golpes (en guardia,
- * no). Si se queda sin vida cae y vuelve a la muralla al rato, con toda su vida.
+ * enterrados), le da tajos (a varios si tiene Barrido) y, mientras lo tocan, recibe golpes. Si se queda sin
+ * vida cae y vuelve a la muralla al rato, con toda su vida.
  */
 function stepKnight(run: Run, step: number, events: RunEvent[]): void {
   const c = run.caballero;
@@ -609,7 +567,6 @@ function stepKnight(run: Run, step: number, events: RunEvent[]): void {
     events.push({ type: 'knightHit', x: c.x, y: c.y, tx: blanco.x, ty: blanco.y, n: golpeados.length });
     for (const e of golpeados) damage(run, e, s.danio, 'caballero', events);
   }
-  if (run.guardia) return;
   // Los que lo tocan le pegan.
   let dps = 0;
   for (const e of run.enemies) {
@@ -630,7 +587,7 @@ function stepKnight(run: Run, step: number, events: RunEvent[]): void {
 
 /**
  * El sacerdote (en la muralla; si cae, deja de ayudar como los demás): una columna de luz sobre el enemigo
- * con más vida, y cada tanto cura al caballero y a la muralla (en guardia la muralla no recibe golpes).
+ * con más vida, y cada tanto cura al caballero y a la muralla.
  */
 function stepPriest(run: Run, step: number, events: RunEvent[]): void {
   const p = run.sacerdote;
@@ -721,8 +678,16 @@ export function moveCursor(run: Run, x: number, y: number): void {
 }
 
 /** ¿El círculo se está moviendo solo? (tienes Autoapuntado y no has tocado en un rato) */
+/**
+ * ¿Tu círculo dispara? Descansa si no tocas en `CIRCULO.reposo` s, salvo con el autoapuntado del anuncio (el
+ * talento solo apunta mientras andas cerca: si te vas, descansa igual).
+ */
+export const circleFiring = (run: Run): boolean => run.manual < CIRCULO.reposo || run.autoBoost;
+/** El oro de las bajas: si te fuiste (tu círculo descansa), tus tropas juntan solo una parte. */
+export const goldFactor = (run: Run): number => (circleFiring(run) ? 1 : CIRCULO.ausente);
+
 export const autoAiming = (run: Run): boolean =>
-  run.autoBoost ? run.manual >= AUTO_ANUNCIO.espera : run.stats.autoapuntar.velocidad > 0 && !run.guardia && run.manual >= AUTOAPUNTAR.espera;
+  run.autoBoost ? run.manual >= AUTO_ANUNCIO.espera : run.stats.autoapuntar.velocidad > 0 && run.manual >= AUTOAPUNTAR.espera;
 
 const bottom = (run: Run) => run.h - ALLY_ROW - MARGIN;
 /** Lo más que puede haber vivos a la vez (en la Supervivencia hay más). */
@@ -746,7 +711,7 @@ function spawn(run: Run, events: RunEvent[]): void {
   // Los que salen en manada (lobos negros) llegan juntos, uno al lado del otro.
   const cuantos = Math.max(1, def.manada ?? 1);
   const tope = topeVivos(run);
-  for (let i = 0; i < cuantos && (i === 0 || (run.salieron < run.nivel.total && run.enemies.length < tope) || !!run.guardia); i++) {
+  for (let i = 0; i < cuantos && (i === 0 || (run.salieron < run.nivel.total && run.enemies.length < tope)); i++) {
     const x = i === 0 ? x0 : Math.min(run.w - MARGIN, Math.max(MARGIN, x0 + between(run.rng, -18, 18)));
     const y = i === 0 ? y0 : Math.min(bottom(run), Math.max(run.arriba, y0 + between(run.rng, -14, 14)));
     spawnOne(run, kind, x, y, events);
@@ -823,8 +788,8 @@ function damage(run: Run, e: Enemy, base: number, fuente: Source, events: RunEve
     events.push({ type: 'hit', id: e.id, x: e.x, y: e.y, danio, fuente, efecto: critico ? 'critico' : effectiveness(e.kind, tipo) });
     return;
   }
-  // Las crías (piedritas del gólem) no cuentan para el nivel ni para las misiones; en guardia no dan oro.
-  const oro = e.cria && run.guardia ? 0 : run.guardia ? run.guardia.oroPorBaja : def.oro * run.nivel.oro * run.stats.oroMult;
+  // Las crías (piedritas del gólem) no cuentan para el nivel ni para las misiones.
+  const oro = def.oro * run.nivel.oro * run.stats.oroMult * goldFactor(run);
   run.oro += oro;
   if (!e.cria) {
     run.porTipo[e.kind] = (run.porTipo[e.kind] ?? 0) + 1;
@@ -919,8 +884,8 @@ export function stepRun(run: Run, dt: number): RunEvent[] {
         }
       }
     }
-    // En guardia nadie marcha hacia la muralla: todos pasean. En la Supervivencia marchan todos.
-    if ((def.marcha || run.oleadas) && !run.guardia) {
+    // Los que marchan van hacia la muralla; en la Supervivencia marchan todos.
+    if (def.marcha || run.oleadas) {
       // Marchan hacia la muralla (bamboleándose un poco) y al llegar se quedan golpeándola. Los que
       // embisten (minotauros), pasando la mitad del campo van mucho más rápido.
       const embiste = !!def.carga && e.y > (run.arriba + bottom(run)) / 2;
@@ -948,7 +913,7 @@ export function stepRun(run: Run, dt: number): RunEvent[] {
       continue;
     }
     // Los bandidos se apartan de tu círculo cuando lo tienen cerca.
-    if (def.esquiva && !run.guardia) {
+    if (def.esquiva) {
       const dx = e.x - run.cursor.x;
       const dy = e.y - run.cursor.y;
       const d = Math.hypot(dx, dy);
@@ -1049,13 +1014,6 @@ export function stepRun(run: Run, dt: number): RunEvent[] {
         events.push({ type: 'bossStun', id: boss.id, x: boss.x, y: boss.y, dura: jd.aturdido });
       }
     }
-  } else if (run.guardia) {
-    // Guardia: uno cada tanto, sin pasar de unos cuantos a la vez.
-    run.guardia.falta -= step;
-    while (run.guardia.falta <= 0) {
-      run.guardia.falta += GUARDIA.cada;
-      if (run.enemies.length < GUARDIA.max) spawn(run, events);
-    }
   } else if (!run.jefe && !run.oleadas) {
     // Llega el resto de los slimes del nivel (más rápido con "Atraer slimes").
     const resto = run.nivel.total - Math.ceil(run.nivel.total * PRIMERA_OLA);
@@ -1090,12 +1048,11 @@ export function stepRun(run: Run, dt: number): RunEvent[] {
     run.cursor.y += dy * k;
   }
 
-  // Tu círculo: cada intervalo empiezan a caer flechas donde está; pegan al aterrizar (en guardia, solo
-  // si tocaste hace poco: mientras descansa no junta disparos).
-  const circulo = circleActive(run);
+  // Tu círculo: cada intervalo empiezan a caer flechas donde está; pegan al aterrizar (si descansa, no junta disparos).
+  const dispara = circleFiring(run);
   run.disparo -= step;
-  if (!circulo) run.disparo = Math.max(0, run.disparo);
-  while (circulo && run.disparo <= 0) {
+  if (!dispara) run.disparo = Math.max(0, run.disparo);
+  while (dispara && run.disparo <= 0) {
     run.disparo += s.intervalo;
     const forma: Forma = { tipo: 'circulo', r: s.radio };
     const { x, y } = run.cursor;
@@ -1107,8 +1064,7 @@ export function stepRun(run: Run, dt: number): RunEvent[] {
   // Los que atacan la muralla: los de lejos le tiran algo (piedras, lanzas, flechas); los orcos, ya
   // pegados a ella, la golpean.
   for (const e of run.enemies) {
-    // En guardia no atacan la muralla.
-    if (e.tiro === undefined || e.vida <= 0 || run.muro.caido || run.guardia) continue;
+    if (e.tiro === undefined || e.vida <= 0 || run.muro.caido) continue;
     const def = ENEMIES[e.kind];
     // Los que marchan (en la Supervivencia, todos menos los jefes de más) solo pegan al llegar a la muralla.
     const golpea = def.marcha || (!!run.oleadas && !e.elite);
@@ -1282,8 +1238,7 @@ export function stepRun(run: Run, dt: number): RunEvent[] {
   run.fires = run.fires.filter((f) => f.restante > 0);
   run.enemies = run.enemies.filter((e) => e.vida > 0);
 
-  // La guardia no se acaba; la Supervivencia sigue hasta que cae la muralla.
-  if (run.guardia) return events;
+  // La Supervivencia sigue hasta que cae la muralla.
   if (run.oleadas) {
     stepWaves(run, step, events);
     return events;
@@ -1293,7 +1248,7 @@ export function stepRun(run: Run, dt: number): RunEvent[] {
   const jefeVencido = !!run.jefe && !bossOf(run);
   if (jefeVencido) {
     for (const e of run.enemies) {
-      const oro = ENEMIES[e.kind].oro * run.nivel.oro * run.stats.oroMult;
+      const oro = ENEMIES[e.kind].oro * run.nivel.oro * run.stats.oroMult * goldFactor(run);
       run.oro += oro;
       run.reventados++;
       run.porTipo[e.kind] = (run.porTipo[e.kind] ?? 0) + 1;

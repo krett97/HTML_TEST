@@ -62,7 +62,7 @@
 
 <div class="arbol" data-testid="arbol">
   <div class="arriba">
-    <div class="pestanas" role="tablist" style:--cols={secciones.length} class:cuatro={secciones.length > 3}>
+    <div class="pestanas" role="tablist" style:--cols={secciones.length} class:cuatro={secciones.length > 3} class:muchas={secciones.length > 5}>
       {#each secciones as s (s)}
         <button type="button" role="tab" class="pestana" class:activa={seccion === s} aria-selected={seccion === s} onclick={() => cambiar(s)} data-testid="seccion-{s}">
           <Icon name={ICONO[s]} size={30} />
@@ -208,10 +208,22 @@
     left: -6px;
     display: grid;
   }
+  /* Que las pestañas se encojan (con la Bruja son 7) y no tapen el botón de cerrar. */
   .pestanas {
     display: grid;
-    grid-template-columns: repeat(var(--cols), 1fr);
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
     gap: 6px;
+  }
+  .pestanas.muchas {
+    gap: 4px;
+  }
+  .pestanas.muchas .pestana {
+    min-height: 42px;
+    padding: 2px 1px;
+  }
+  .pestanas.muchas .pestana :global(img) {
+    width: 24px;
+    height: 24px;
   }
   .pestana {
     position: relative;

@@ -1,5 +1,5 @@
 // Lo que se guarda entre partidas: el oro, los niveles del árbol y los récords.
-import { DAMAGE_TYPES, ENEMY_KINDS, levelConfig, TALENT_BY_ID, TALENTS, type DamageType, type EnemyKind, type TalentDef, type TalentId } from './datos';
+import { CIRCULO, DAMAGE_TYPES, ENEMY_KINDS, levelConfig, TALENT_BY_ID, TALENTS, type DamageType, type EnemyKind, type TalentDef, type TalentId } from './datos';
 import { cleanName } from './ranking';
 import { emptyPvp, loadPvp, type PvpState } from './pvp';
 import { emptyEquipo, loadEquipo, type EquipoState } from './equipo';
@@ -31,7 +31,7 @@ export interface Meta {
   misiones: MissionsState;
   /** Cuándo se guardó por última vez (ms): de ahí se cuenta el oro mientras no juegas. 0: nunca. */
   ultimaVez: number;
-  /** Oro por minuto que de verdad ganas jugando (promedio de las últimas partidas): de ahí salen el oro de app cerrada y el de la guardia. */
+  /** Oro por minuto que de verdad ganas jugando (promedio de las últimas partidas): de ahí sale el oro de app cerrada. */
   oroMinuto: number;
   /** Avisos que ya se vieron (la primera vez que se juega, etc.). */
   vistos: string[];
@@ -51,10 +51,12 @@ export interface Meta {
   autoHasta: number;
   /** Si tienes Flechas de hielo: si tus arqueros las usan (o las de siempre). */
   flechasHielo: boolean;
+  /** Ciclo continuo (desde 0.26.0): al ganar, sube al siguiente nivel (si no, repite el mismo para juntar oro). */
+  avanzar: boolean;
 }
 
 export function createMeta(): Meta {
-  return { version: SAVE_VERSION, oro: 0, talentos: {}, partidas: 0, nivel: 1, jugando: 1, mejor: 0, reventados: 0, ajustes: { sonido: true, idioma: null }, gemas: 0, cuenta: emptyCounters(), misiones: emptyMissions(), ultimaVez: 0, oroMinuto: 0, vistos: [], nombre: '', pvp: emptyPvp(), runas: 0, equipo: emptyEquipo(), supervivencia: emptySupervivencia(), anuncios: emptyAnuncios(), elemento: 'fisico', autoHasta: 0, flechasHielo: true };
+  return { version: SAVE_VERSION, oro: 0, talentos: {}, partidas: 0, nivel: 1, jugando: 1, mejor: 0, reventados: 0, ajustes: { sonido: true, idioma: null }, gemas: 0, cuenta: emptyCounters(), misiones: emptyMissions(), ultimaVez: 0, oroMinuto: 0, vistos: [], nombre: '', pvp: emptyPvp(), runas: 0, equipo: emptyEquipo(), supervivencia: emptySupervivencia(), anuncios: emptyAnuncios(), elemento: 'fisico', autoHasta: 0, flechasHielo: true, avanzar: true };
 }
 
 export const levelOf = (meta: Meta, id: TalentId): number => meta.talentos[id] ?? 0;
@@ -120,6 +122,8 @@ export interface RunResult {
   segundos?: number;
   /** El oro que ya fue a tu bolsa durante el nivel (desde 0.25.0 cada baja paga al momento). */
   cobrado?: number;
+  /** Lo terminaste sin tocar hace rato (tu círculo descansaba): el premio también es una parte. */
+  ausente?: boolean;
 }
 
 /** Segundos entre partidas (ver el fin, comprar) que cuentan para el oro por minuto. */
@@ -127,7 +131,7 @@ const PAUSA_PARTIDA = 6;
 
 export function finishRun(meta: Meta, r: RunResult): number {
   const s = stats(meta);
-  const premio = r.gano ? Math.round(levelConfig(r.nivel).premio * s.premioMult * s.oroMult) : 0;
+  const premio = r.gano ? Math.round(levelConfig(r.nivel).premio * s.premioMult * s.oroMult * (r.ausente ? CIRCULO.ausente : 1)) : 0;
   meta.oro += Math.max(0, r.oro - (r.cobrado ?? 0)) + premio;
   // Lo que de verdad ganas por minuto (contando la pausa entre partidas), en promedio.
   if (r.segundos && r.segundos > 0) {
@@ -151,6 +155,15 @@ export function finishRun(meta: Meta, r: RunResult): number {
     meta.jugando = meta.nivel;
   }
   return premio;
+}
+
+/**
+ * Qué nivel sigue en el ciclo continuo (desde 0.26.0): si ganaste, el más alto abierto (o el mismo, si
+ * apagaste "Avanzar"); si perdiste, uno menos para juntar oro, y al ganarlo vuelves a subir.
+ */
+export function nextLevel(meta: Meta, nivel: number, gano: boolean): void {
+  if (gano) chooseLevel(meta, meta.avanzar ? meta.nivel : nivel);
+  else chooseLevel(meta, nivel - 1);
 }
 
 /** Elige qué nivel jugar (de 1 al más alto abierto). */
@@ -206,6 +219,7 @@ export function loadMeta(raw: unknown): Meta {
     elemento: DAMAGE_TYPES.includes(r.elemento as DamageType) ? (r.elemento as DamageType) : 'fisico',
     autoHasta: num(r.autoHasta, 0),
     flechasHielo: r.flechasHielo !== false,
+    avanzar: r.avanzar !== false,
   };
 }
 

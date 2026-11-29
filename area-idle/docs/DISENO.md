@@ -514,6 +514,44 @@ El simulador ahora también compra en la barra a media partida (cada segundo cob
 de sus botones). El ritmo casi no cambia: sin parar 29 a la hora, 38–39 a las 1.5–2 h; por días 39, 59,
 67, 69; jefes 20 → 11, 30 → 14, 40 → 68 intentos.
 
+## 5s. Ciclo continuo: una sola pantalla (desde 0.26.0)
+
+Antes, al terminar un nivel salía el fin, luego la pantalla principal (con la guardia) y había que tocar
+"Jugar nivel": cada pantalla intermedia era un momento para soltar el celular, y la guardia (10 % del oro)
+competía con el juego de verdad. Ahora **los niveles se encadenan solos** y hay **una sola pantalla**:
+
+- **Ganas:** letrero de 1.6 s ("¡Nivel 22 superado!" o "¡Venciste al Rey Slime!", con el premio) y sigue el
+  más alto abierto.
+- **Pierdes:** letrero de 2.4 s con **cuánto faltó** ("Faltaron 23", o "Rey Slime · le quedó 18 %") y **bajas
+  un nivel** para juntar oro; si también pierdes ese, sigues bajando; al ganar uno, vuelves a subir.
+- **"Avanzar al ganar"** (en "⋯"): apagado, al ganar repite el mismo nivel (arriba dice "⟲ Repitiendo").
+- **Lo que se abre** (el Caballero, el PvP, las misiones…) sale en una **tarjeta que pausa** hasta que tocas
+  "¡Vamos!"; lo demás no detiene nada.
+- **Arriba:** la barra del nivel, el reloj, el nivel y tu oro (con las gemas). Debajo, a la izquierda, los
+  anuncios (oro y autoapuntado) y a la derecha misiones, Supervivencia, PvP y "⋯" (ranking, glosario,
+  ajustes, el oro por minuto con la app cerrada y Avanzar al ganar).
+- **Abajo:** la barra de mejora rápida (5r) y **Mejorar**, que abre el árbol encima del juego. Su punto rojo
+  sale solo si hay algo comprable que **no** está en la barra (si no, estaría siempre prendido).
+- **Pausa** mientras está abierto el árbol, cualquier ventana, un anuncio, la bienvenida o una tarjeta: el
+  reloj del nivel no corre mientras no estás jugando.
+- **La Supervivencia y el PvP** se abren desde sus íconos; al terminar la Supervivencia, su resultado y
+  "Seguir jugando" (o "Mejorar") vuelve a los niveles.
+- **Ya no hay guardia ni selector de nivel.** Dejar la app abierta sin tocar sigue jugando niveles de verdad
+  (el círculo se queda donde lo dejaste, rinde mucho menos que apuntar); con la app cerrada, el oro de
+  siempre (5b).
+- Las pestañas del árbol se encogen (con la Bruja son 7) para no tapar el botón de cerrar.
+
+- **Si te vas, tu círculo descansa:** a los 30 s sin tocar deja de disparar (se ve apagado y sale "Tu círculo
+  descansa… toca el campo"), y mientras tanto tus tropas solas juntan el **30 %** del oro (bajas y premio).
+  Tocar lo despierta al momento. El **anuncio de autoapuntado** (media hora) lo mantiene disparando y con todo
+  el oro; el talento Autoapuntado no (solo apunta mientras andas cerca). Sin esto, dejar la app abierta rendía
+  casi lo mismo que jugar: el ciclo baja a un nivel que tus tropas ganan solas y junta oro sin parar (en el
+  simulador, 39 a las 3 h, igual que jugando 3 h seguidas).
+
+**Balance:** el simulador ya bajaba uno al perder; ahora sigue bajando si pierde el de abajo (casi no cambia:
+por días 39, 59, 67, 69). El perfil "1 h en la guardia" pasó a **"1 h con la app abierta sin tocar"**: 29, 39,
+49 y 59 a las 3, 6, 12 y 24 h (igual que la guardia de antes); jugando sin parar, 39 a la 1.5 h.
+
 ## 5e. Misiones, gemas moradas y Reliquias (desde 0.6.0)
 
 Al pasar el nivel 10 (al vencer al Rey Slime) se abren las **misiones**, que dan **gemas moradas**, la
@@ -614,7 +652,7 @@ Modo pruebas: **PvP: intentos 5/5**, **PvP: terminar semana** y **+50 medallas**
 los de jefes, poquito), las explosiones del mago tampoco, y las demás sacudidas son más suaves y nunca
 seguidas (máximo una cada medio segundo).
 
-## 5h. Pantalla principal y modo guardia (guardia desde 0.9.0; pantalla principal desde 0.16.0)
+## 5h. Pantalla principal y modo guardia (de 0.9.0 a 0.25.0; desde 0.26.0 ya no existen, ver 5s)
 
 Fuera de un nivel estás en la **pantalla principal**: el campo **a color** (antes se veía gris detrás del
 árbol), con pocos enemigos paseando, tus tropas en la muralla y tu círculo listo.

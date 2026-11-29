@@ -1,12 +1,11 @@
 <script lang="ts">
-  // La pantalla: el campo (Phaser) ocupa todo; encima van el reloj y el oro (en un nivel), el fin de la
-  // partida o la pantalla principal (el campo con la guardia, "Jugar nivel" y "Mejorar").
+  // La pantalla: el campo (Phaser) ocupa todo; encima, el juego (los niveles se encadenan solos: reloj, oro,
+  // menú y la barra de mejora rápida) o el resultado de la Supervivencia.
   import { onMount } from 'svelte';
   import { mountScene } from '../game/boot';
   import Bienvenida from './Bienvenida.svelte';
   import Fin from './Fin.svelte';
   import Hud from './Hud.svelte';
-  import Principal from './Principal.svelte';
 
   import { useJuego } from './context';
 
@@ -20,10 +19,8 @@
   <div class="campo" bind:this={host} data-testid="campo"></div>
   {#if $view.fase === 'jugando'}
     <Hud />
-  {:else if $view.fase === 'fin'}
-    <Fin />
   {:else}
-    <Principal />
+    <Fin />
   {/if}
   <Bienvenida />
 </main>

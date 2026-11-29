@@ -1,11 +1,12 @@
-// Un jugador simulado: juega el nivel elegido tocando donde hay más slimes y entre partidas compra en
-// el árbol. Si pierde, juega una vez el nivel anterior para juntar oro y vuelve a intentarlo. Lo usan
+// Un jugador simulado: juega el nivel elegido tocando donde hay más slimes, compra en la barra de mejora
+// rápida a media partida y en el árbol entre partidas. Si pierde, baja un nivel para juntar oro y, al
+// ganarlo, vuelve a intentarlo (como el ciclo continuo del juego). Lo usan
 // el simulador de balance (tools/simular.ts) y las pruebas.
 import { TALENT_BY_ID, TALENTS, type EnemyKind } from './datos';
 import { claimBonus, claimMission, dailyProgress, permanentProgress, rollDaily } from './misiones';
-import { buyTalent, chooseLevel, costOf, finishRun, levelOf, stats, talentState, type Meta } from './meta';
+import { buyTalent, costOf, finishRun, levelOf, nextLevel, stats, talentState, type Meta } from './meta';
 import { quickPicks } from './rapida';
-import { applyStats, bestSpot, createRun, moveCursor, startRun, stepRun } from './run';
+import { applyStats, bestSpot, circleFiring, createRun, moveCursor, startRun, stepRun } from './run';
 
 /** Segundos que pasa un jugador entre partidas (ver el fin, comprar en el árbol). */
 export const PAUSA_ENTRE_PARTIDAS = 6;
@@ -30,14 +31,16 @@ export interface BotRun {
  * `rapida` (desde 0.25.0, como un jugador con la barra de mejora rápida), cada vez que mueve el círculo
  * cobra lo que lleva y compra en la barra lo que le alcance; la partida toma lo comprado al momento.
  */
-export function playRun(meta: Meta, seed: number, cadaCuanto = 1, rapida = true): { oro: number; cobrado: number; reventados: number; gano: boolean; total: number; segundos: number; muroCaido: boolean; porTipo: Partial<Record<EnemyKind, number>>; jefe: EnemyKind | null } {
+export function playRun(meta: Meta, seed: number, cadaCuanto = 1, rapida = true, toca = true): { oro: number; cobrado: number; ausente: boolean; reventados: number; gano: boolean; total: number; segundos: number; muroCaido: boolean; porTipo: Partial<Record<EnemyKind, number>>; jefe: EnemyKind | null } {
   const run = createRun(stats(meta), BOT_FIELD_H, meta.jugando, seed);
   startRun(run);
   const dt = 1 / 30;
   let next = 0;
   let cobrado = 0;
+  // Sin tocar (la app abierta, sin nadie): el círculo se queda donde estaba y descansa.
+  if (!toca) run.manual = Infinity;
   while (!run.terminada) {
-    if (run.t >= next) {
+    if (toca && run.t >= next) {
       const spot = bestSpot(run);
       moveCursor(run, spot.x, spot.y);
       next += cadaCuanto;
@@ -49,7 +52,7 @@ export function playRun(meta: Meta, seed: number, cadaCuanto = 1, rapida = true)
     }
     stepRun(run, dt);
   }
-  return { oro: run.oro, cobrado, reventados: run.reventados, gano: run.gano, total: run.nivel.total, segundos: run.t, muroCaido: run.muro.caido, porTipo: run.porTipo, jefe: run.nivel.jefe?.kind ?? null };
+  return { oro: run.oro, cobrado, ausente: !circleFiring(run), reventados: run.reventados, gano: run.gano, total: run.nivel.total, segundos: run.t, muroCaido: run.muro.caido, porTipo: run.porTipo, jefe: run.nivel.jefe?.kind ?? null };
 }
 
 /** Compra en la barra de mejora rápida, lo más barato de sus botones, mientras alcance. Dice si compró algo. */
@@ -98,8 +101,8 @@ export function playAndShop(meta: Meta, seed: number, misiones = false): BotRun 
   // para que lo puedas hacer tú.
   if (misiones) claimAll(meta);
   const compras = shop(meta, misiones);
-  if (r.gano || nivel < meta.nivel) chooseLevel(meta, meta.nivel);
-  else chooseLevel(meta, nivel - 1);
+  // Como el ciclo continuo del juego: si gana, sube; si pierde, baja uno, y al ganarlo vuelve a subir.
+  nextLevel(meta, nivel, r.gano);
   return { nivel, gano: r.gano, oro: r.oro, premio, reventados: r.reventados, total: r.total, segundos: r.segundos, muroCaido: r.muroCaido, compras };
 }
 

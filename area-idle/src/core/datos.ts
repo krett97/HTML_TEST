@@ -317,7 +317,13 @@ export const CLARIDAD = { desde: 15, porNivel: 2, vida: 0.8 } as const;
  * disparos por `cadencia` y el golpe por 0.9/`cadencia`: lo mismo por segundo que antes (cuando era ×0.9
  * el tiempo), pero con golpes más fuertes en vez de muchos golpecitos.
  */
-export const CIRCULO = { mult: 2, decena: 2.5, cadencia: 0.97 } as const;
+export const CIRCULO = { mult: 2, decena: 2.5, cadencia: 0.97, reposo: 30, ausente: 0.3 } as const;
+/*
+ * `reposo` (desde 0.26.0): si pasan esos segundos sin que toques el campo, tu círculo descansa (deja de
+ * disparar) hasta que vuelvas a tocar; tus tropas siguen. Con el autoapuntado del anuncio no descansa (el
+ * talento no alcanza). Mientras descansa, las bajas y el premio dan `ausente` del oro (te fuiste: tus tropas
+ * juntan una parte, como la guardia de antes). Así, dejar la app abierta sin tocar no rinde lo mismo que jugar.
+ */
 /** La "carga" de un nivel: cuántos enemigos traía antes de 0.24.0 (de ahí salen la vida del jefe y el premio). */
 export const cargaNivel = (n: number): number => 15 + 8 * (n - 1);
 /** Cuántos enemigos salen de verdad en el nivel. */
@@ -410,14 +416,6 @@ export const ORO_TALENTOS = { oro: 0.1, botin: 0.1 };
  * grande (+30 min) suben la parte y las horas. Menos de un minuto fuera no cuenta.
  */
 export const INACTIVO = { desde: 3, eficiencia: 0.05, porNivel: 0.01, horas: 2, horasPorNivel: 0.5, minSegundos: 60, segundosPorNivelJugado: 30 } as const;
-
-/**
- * Modo guardia (la pantalla principal, fuera de los niveles): tus tropas (arqueros y mago) pelean solas
- * contra pocos enemigos: uno cada `cada` s, como mucho `max` a la vez, sin tiempo ni ataques a la muralla.
- * Cada baja da oro fijo para que, si se revienta a todos, se gane el 10 % de lo que de verdad ganas
- * jugando (no lo sube "Oro inactivo", que es solo para la app cerrada).
- */
-export const GUARDIA = { cada: 2.5, max: 12, eficiencia: 0.1, iniciales: 3, reposo: 6 } as const;
 
 /**
  * Autoapuntado (talento del jugador): si no tocas en `espera` s, tu círculo se va solo hacia donde hay más

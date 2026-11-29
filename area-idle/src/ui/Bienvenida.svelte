@@ -10,7 +10,7 @@
   const view = juego.view;
 </script>
 
-{#if $view.inactivo && $view.fase !== 'jugando'}
+{#if $view.inactivo}
   <div class="backdrop" role="presentation"></div>
   <div class="sheet" role="dialog" aria-modal="true" aria-label={$t('inactivo.titulo')} data-testid="bienvenida">
     <Icon name="inactivo" size={72} />

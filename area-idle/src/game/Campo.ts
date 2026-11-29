@@ -7,7 +7,7 @@ import { ENEMIES, levelConfig, TALENT_BY_ID, type EnemyKind, type TalentId, type
 import { formatNum } from '../core/format';
 import { crearFuenteNumeros, NUMEROS } from './numeros';
 import { tierDe } from '../core/equipo';
-import { ALLY_ROW, archerSpots, autoAiming, circleActive, FIELD_W, hidden, priestSpot, witchSpot, wizardSpot, type Forma, type Run, type RunEvent } from '../core/run';
+import { ALLY_ROW, archerSpots, autoAiming, circleFiring, FIELD_W, hidden, priestSpot, witchSpot, wizardSpot, type Forma, type Run, type RunEvent } from '../core/run';
 
 const URLS = import.meta.glob<string>('../assets/arte/*.png', { eager: true, query: '?url', import: 'default' });
 
@@ -145,7 +145,7 @@ export class Campo extends Phaser.Scene {
   private tiempo = 0;
   /** Cuánto sube la cámara (unidades) en la pantalla principal para que la muralla quede arriba de los botones. */
   private levante = 0;
-  /** Si el círculo se veía en el cuadro anterior (en guardia aparece donde tocaste, sin deslizarse). */
+  /** Si el círculo se veía en el cuadro anterior (al aparecer, sale donde está, sin deslizarse). */
   private cursorVisto = false;
   private unsub: (() => void)[] = [];
 
@@ -252,13 +252,11 @@ export class Campo extends Phaser.Scene {
     this.unsub.push(
       this.juego.onEvents((events, run) => this.dibujar(events, run)),
       this.juego.onPlay(() => this.nuevaPartida()),
-      this.juego.onGuard(() => this.nuevaGuardia()),
       this.juego.onQuickBuy((id) => this.festejarCompra(id)),
     );
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.unsub.forEach((off) => off()));
 
-    if (this.juego.fase === 'jugando') this.nuevaPartida();
-    else this.nuevaGuardia();
+    this.nuevaPartida();
   }
 
   /** Texturas hechas en código: la gota de las partículas, disco, anillo, rectángulo, bola de fuego y sombra. */
@@ -292,21 +290,20 @@ export class Campo extends Phaser.Scene {
     this.torre.setPosition(0, this.alto);
   }
 
-  /** Arriba van la barra del nivel, el reloj y el oro (unos 92 px de pantalla): ahí no salen slimes ni adornos. */
+  /**
+   * Arriba van la barra del nivel, el reloj y el oro, y debajo los anuncios y los íconos del menú (unos 146 px
+   * de pantalla): ahí no salen slimes ni adornos.
+   */
   private libreArriba(): number {
     const pxPorUnidad = this.game.canvas.getBoundingClientRect().width / FIELD_W || 1;
-    return 92 / pxPorUnidad;
+    return 146 / pxPorUnidad;
   }
 
-  /**
-   * La cámara sube lo que tapa la barra de abajo: la de la pantalla principal, o en un nivel la de mejora
-   * rápida (la Supervivencia no lleva barra).
-   */
+  /** En un nivel la cámara sube lo que tapa la barra de mejora rápida (la Supervivencia no lleva barra). */
   private levanteObjetivo(): number {
     const pxPorUnidad = this.game.canvas.getBoundingClientRect().width / FIELD_W || 1;
-    if (this.juego.fase === 'arbol') return Math.min(this.alto / 3, this.juego.abajo / pxPorUnidad);
     const run = this.juego.run;
-    if (this.juego.fase === 'jugando' && run && !run.oleadas && !run.guardia) return Math.min(this.alto / 4, this.juego.abajoNivel / pxPorUnidad);
+    if (this.juego.fase === 'jugando' && run && !run.oleadas) return Math.min(this.alto / 4, this.juego.abajoNivel / pxPorUnidad);
     return 0;
   }
 
@@ -415,31 +412,6 @@ export class Campo extends Phaser.Scene {
     this.dibujar(events, run);
   }
 
-  /** La pantalla principal (modo guardia): pocos enemigos, tus tropas y tu círculo si tocas. */
-  private nuevaGuardia(): void {
-    this.limpiar();
-    this.levante = this.levanteObjetivo();
-    this.cameras.main.setScroll(0, this.levante);
-    const events = this.juego.startGuard(this.alto, this.levante + this.libreArriba());
-    const run = this.juego.run;
-    if (!run?.guardia) {
-      this.decorar(levelConfig(this.juego.meta.jugando).zona);
-      this.mago.setVisible(false);
-      this.sacerdote.setVisible(false);
-      this.caballero.setVisible(false);
-      this.bruja.setVisible(false);
-      this.cursor.setVisible(false);
-      this.arqueros.forEach((a) => a.destroy());
-      this.arqueros = [];
-      this.muralla.clearTint();
-      this.torre.clearTint();
-      return;
-    }
-    this.decorar(run.nivel.zona);
-    this.colocarTropas(run);
-    this.dibujar(events, run);
-  }
-
   /** La textura según el equipo de la Herrería: `mago`, `mago_1`… `mago_3`. */
   private claveEquipo(base: string, grupo: 'mago' | 'arqueros' | 'base'): string {
     const t = tierDe(this.juego.meta.equipo.niveles, grupo);
@@ -465,15 +437,14 @@ export class Campo extends Phaser.Scene {
     this.juego.step(dt);
     this.aplicarEquipo();
     const run = this.juego.run;
-    // Si compraste tropas (en guardia, o con la barra de mejora rápida en un nivel), se acomodan.
+    // Si compraste tropas a media partida (barra de mejora rápida o árbol), se acomodan.
     if (run && (this.arqueros.length !== run.stats.arqueros.cantidad || this.mago.visible !== run.stats.mago.activo || this.sacerdote.visible !== run.stats.sacerdote.activo || this.bruja.visible !== run.stats.bruja.activo || this.caballero.visible !== !!run.caballero)) this.colocarTropas(run);
-    // La cámara sube (pantalla principal) o baja (un nivel) suave; en guardia, los enemigos no pasean bajo el oro.
+    // La cámara sube (sobre la barra de mejora rápida) o baja (Supervivencia) suave.
     const objetivo = this.levanteObjetivo();
     if (Math.abs(objetivo - this.levante) > 0.05) {
       this.levante += (objetivo - this.levante) * (1 - Math.pow(0.002, dt));
       this.cameras.main.setScroll(0, this.levante);
     }
-    if (run?.guardia) run.arriba = Math.min(run.h / 3, objetivo + this.libreArriba());
     if (run) {
       this.moverSlimes(run, dt);
       this.dibujarCursor(run, dt);
@@ -614,9 +585,7 @@ export class Campo extends Phaser.Scene {
             for (let i = 0; i < 5; i++) this.mancha(e.x + Phaser.Math.Between(-25, 25), e.y + Phaser.Math.Between(-10, 10), COLOR[e.kind]);
           } else this.emisores[e.kind].explode(e.kind === 'azul' ? 12 : 8, e.x, e.y - 6);
           this.mancha(e.x, e.y, COLOR[e.kind]);
-          // En guardia, lo que sale es el oro que da cada uno.
-          if (run.guardia) this.numero(e.x, e.y - 12, e.oro, 0xffc93c, 9, '+');
-          else if (numeros++ < 30) this.numero(e.x, e.y - 12, e.danio, 0xffe27a);
+          if (numeros++ < 30) this.numero(e.x, e.y - 12, e.danio, 0xffe27a);
           break;
         }
         case 'shot':
@@ -1178,8 +1147,9 @@ export class Campo extends Phaser.Scene {
   // ---- Tu círculo ----
 
   private dibujarCursor(run: Run, dt: number): void {
-    // En guardia tu círculo descansa hasta que tocas (y aparece ahí, sin deslizarse).
-    const activo = circleActive(run) && run.cursor.x >= 0;
+    const activo = run.cursor.x >= 0;
+    // Si descansa (no tocas hace rato), se ve apagado.
+    this.cursor.setAlpha(circleFiring(run) ? 1 : 0.35);
     if (!activo) {
       this.cursor.setVisible(false);
       this.cursorVisto = false;

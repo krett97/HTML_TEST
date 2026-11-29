@@ -10,7 +10,9 @@
     "murallaCaida": "The wall fell! Your allies can't attack this level.",
     "jefe": "BOSS!",
     "aturdido": "Stunned! ×2 damage",
-    "furia": "It's enraged!"
+    "furia": "It's enraged!",
+    "repitiendo": "⟲ Repeating",
+    "descansa": "Your circle is resting and your troops alone earn less gold: tap the field"
   },
   "fin": {
     "reventados": "Popped",
@@ -28,7 +30,8 @@
     "nuevoCaballero": "New! The Knight: fights hand to hand and holds enemies back (in the tree).",
     "nuevoSacerdote": "New! The Priest: holy light; heals the knight and the wall (in the tree).",
     "nuevoBruja": "New! The Witch: dark rays that pierce through everyone (in the tree).",
-    "nuevoElemento": "New! You can now change your circle's element (in your tree, with an ad)."
+    "nuevoElemento": "New! You can now change your circle's element (in your tree, with an ad).",
+    "seguir": "Keep playing"
   },
   "arbol": {
     "jugar": "Play level",
@@ -42,8 +45,7 @@
     "requiereNivel": "Reach level {n}"
   },
   "principal": {
-    "mejorar": "Upgrade",
-    "pista": "Tap the field to shoot arrows"
+    "mejorar": "Upgrade"
   },
   "talentos": {
     "danio": {
@@ -548,9 +550,6 @@
     "estandarteTexto": "PvP power +{a}% → +{b}% ({n}/{max})",
     "como": "Medals: 3 per win, 1 per loss and a prize when the week ends."
   },
-  "guardia": {
-    "explica": "Guard: while you're here, your troops fight a few enemies on their own (10% of what you earn playing)."
-  },
   "oleadas": {
     "titulo": "Survival",
     "ola": "Wave {n}",
@@ -650,5 +649,20 @@
     "nuevo": "New!",
     "max": "Maxed",
     "pista": "Tap to upgrade!"
+  },
+  "transicion": {
+    "faltaron": "{n} left",
+    "baja": "Back to level {n} to gather gold",
+    "repite": "Level {n} again",
+    "sigue": "Next: level {n}"
+  },
+  "aviso": {
+    "titulo": "Something new!",
+    "ok": "Let's go!"
+  },
+  "menu": {
+    "mas": "More",
+    "avanzar": "Advance on win",
+    "cerrada": "with the app closed"
   }
 }

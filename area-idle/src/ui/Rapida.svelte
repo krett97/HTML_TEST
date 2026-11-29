@@ -3,9 +3,10 @@
   // de la pelea. Cada uno se va llenando con el oro que juntas y brilla cuando te alcanza; un toque compra
   // un nivel y, si lo mantienes apretado, sigue comprando (cada vez más rápido). Mientras lo mantienes, los
   // botones no cambian de lugar.
-  import { TALENT_BY_ID, type TalentId } from '../core/datos';
+  import { TALENT_BY_ID, TALENTS, type TalentId } from '../core/datos';
   import { formatGold } from '../core/format';
-  import { costOf, levelOf } from '../core/meta';
+  import { costOf, levelOf, talentState, talentVisible } from '../core/meta';
+  import Arbol from './Arbol.svelte';
   import { t } from '../i18n';
   import { useJuego } from './context';
   import { effectValues } from './efectos';
@@ -32,6 +33,21 @@
 
   let alto = $state(0);
   $effect(() => juego.setLevelInset(alto));
+
+  /**
+   * Punto rojo en Mejorar: hay algo que ya te alcanza y no está en la barra (u otra Reliquia con gemas). Si
+   * contara lo de la barra, estaría siempre prendido y no diría nada.
+   */
+  const hayMejora = $derived(
+    TALENTS.some(
+      (d) =>
+        !ids.includes(d.id) &&
+        (d.moneda !== 'gemas' || $view.misiones.abiertas) &&
+        talentVisible(meta, d) &&
+        talentState(meta, d) === 'disponible' &&
+        (d.moneda === 'gemas' ? meta.gemas : meta.oro) >= costOf(d, levelOf(meta, d.id)),
+    ),
+  );
 
   let manteniendo: TalentId | null = null;
   let reloj: ReturnType<typeof setTimeout> | undefined;
@@ -61,7 +77,13 @@
 
 <svelte:window onpointerup={soltar} onpointercancel={soltar} onblur={soltar} />
 
-{#if rapida && botones.length}
+{#if $view.mejorando}
+  <!-- El árbol encima del juego (lo pausa), entre la fila de arriba y esta barra. -->
+  <div class="capa-arbol" style:bottom="{alto}px">
+    <Arbol cerrar={() => juego.toggleTree(false)} />
+  </div>
+{/if}
+{#if rapida}
   <div class="rapida" bind:offsetHeight={alto} data-testid="rapida">
     {#each botones as b, i (b.id)}
       <button
@@ -83,20 +105,25 @@
       >
         <span class="relleno" aria-hidden="true"></span>
         {#if b.nuevo}<span class="cinta">{$t('rapida.nuevo')}</span>{/if}
-        <span class="icono"><Icon name={b.def.icono} size={34} /></span>
-        <span class="texto">
+        <span class="cabeza">
+          <span class="icono"><Icon name={b.def.icono} size={26} /></span>
           <span class="nombre">{$t(`talentos.${b.id}.nombre`)}</span>
-          {#if b.maximo}
-            <span class="efecto">{$t('rapida.max')}</span>
-          {:else if b.ef.a && !b.nuevo}
-            <span class="efecto cifra">{b.ef.a} → {b.ef.b}</span>
-          {/if}
-          {#if !b.maximo}
-            <span class="precio cifra"><Icon name="moneda" size={15} />{formatGold(b.costo)}</span>
-          {/if}
         </span>
+        {#if b.maximo}
+          <span class="efecto">{$t('rapida.max')}</span>
+        {:else if b.ef.a && !b.nuevo}
+          <span class="efecto cifra">{b.ef.a} → {b.ef.b}</span>
+        {/if}
+        {#if !b.maximo}
+          <span class="precio cifra"><Icon name="moneda" size={15} />{formatGold(b.costo)}</span>
+        {/if}
       </button>
     {/each}
+    {#each { length: Math.max(0, 3 - botones.length) } as _, i (i)}<span class="hueco"></span>{/each}
+    <button type="button" class="mejorar" class:abierto={$view.mejorando} aria-pressed={$view.mejorando} onclick={() => juego.toggleTree()} data-testid="mejorar">
+      <Icon name="mejorar" size={30} /><small>{$t('principal.mejorar')}</small>
+      {#if hayMejora && !$view.mejorando}<span class="punto" data-testid="punto-mejorar"></span>{/if}
+    </button>
     {#if rapida.pista}
       <div class="pista" data-testid="pista-rapida"><Icon name="mano" size={28} />{$t('rapida.pista')}</div>
     {/if}
@@ -111,7 +138,7 @@
     right: 0;
     bottom: 0;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 62px;
     gap: 6px;
     padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
     border-top: var(--borde);
@@ -122,12 +149,14 @@
     user-select: none;
     -webkit-user-select: none;
   }
+  /* Tres líneas: el ícono con el nombre, el efecto ("450 → 470") y el precio. */
   .boton {
     position: relative;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 4px;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    justify-items: start;
+    gap: 1px;
     min-height: 66px;
     padding: 4px 6px;
     overflow: hidden;
@@ -178,18 +207,23 @@
   .boton:disabled {
     opacity: 0.6;
   }
-  .icono,
-  .texto {
+  .cabeza,
+  .efecto,
+  .precio {
     position: relative;
+    max-width: 100%;
+    line-height: 1.1;
+  }
+  .cabeza {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
   }
   .icono {
     display: grid;
+    flex: none;
     place-items: center;
-  }
-  .texto {
-    display: grid;
-    min-width: 0;
-    line-height: 1.1;
   }
   .nombre {
     overflow: hidden;
@@ -222,6 +256,41 @@
     font-size: 10px;
     font-weight: 700;
   }
+  /* Debajo de la fila del menú (que sigue a la mano) y encima de esta barra. */
+  .capa-arbol {
+    position: absolute;
+    top: calc(140px + env(safe-area-inset-top));
+    left: 0;
+    right: 0;
+  }
+  .mejorar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 0;
+    min-height: 66px;
+    padding: 2px;
+    border: var(--borde);
+    border-radius: 14px;
+    background: linear-gradient(#e2f4ff, #9fd6f5);
+    box-shadow: 0 3px 0 var(--line);
+    color: var(--line);
+    font-size: 11px;
+  }
+  .mejorar.abierto {
+    background: linear-gradient(#ffe27a, #f5b122);
+  }
+  .mejorar .punto {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--line);
+    border-radius: 999px;
+    background: var(--danger, #e5484d);
+  }
   .pista {
     position: absolute;
     bottom: calc(100% + 6px);
@@ -236,17 +305,5 @@
     box-shadow: var(--sombra);
     font-size: 15px;
     pointer-events: none;
-  }
-  @media (max-width: 360px) {
-    .boton {
-      grid-template-columns: minmax(0, 1fr);
-      justify-items: center;
-      text-align: center;
-    }
-    .icono :global(svg),
-    .icono :global(img) {
-      width: 26px;
-      height: 26px;
-    }
   }
 </style>

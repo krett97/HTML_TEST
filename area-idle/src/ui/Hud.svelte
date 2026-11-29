@@ -5,7 +5,10 @@
   import { t } from '../i18n';
   import { useJuego } from './context';
   import Icon from './Icon.svelte';
+  import Aviso from './Aviso.svelte';
+  import Menu from './Menu.svelte';
   import Rapida from './Rapida.svelte';
+  import Transicion from './Transicion.svelte';
 
   const juego = useJuego();
   const view = juego.view;
@@ -39,8 +42,8 @@
     </div>
   {/if}
   <div class="fila">
-    {#if $view.auto.restante > 0}
-      <!-- El autoapuntado del anuncio: cuánto le queda. -->
+    {#if $view.auto.restante > 0 && ol}
+      <!-- El autoapuntado del anuncio: cuánto le queda (en un nivel lo dice su botón, en el menú). -->
       <div class="auto-hud cifra" data-testid="hud-auto"><Icon name="autoapuntar" size={18} />{formatClock($view.auto.restante / 1000)}</div>
     {/if}
     <div class="pill reloj" class:prisa data-testid="reloj">
@@ -61,16 +64,21 @@
       <div class="zona" data-testid="nivel-partida">
         <small>{$t(`zonas.${$view.zona}`)}{#if $view.jefe}<span class="es-jefe">&nbsp;· {$t('hud.jefe')}</span>{/if}</small>
         <strong>{$t('hud.nivel', { n: $view.nivel })}</strong>
+        {#if !$view.avanzar}<small class="repite" data-testid="repitiendo">{$t('hud.repitiendo')}</small>{/if}
       </div>
-      <!-- Tu bolsa: cada baja paga al momento (para la barra de mejora rápida). -->
+      <!-- Tu bolsa: cada baja paga al momento (para la barra de mejora rápida); debajo, las gemas. -->
       <div class="pill oro" data-testid="oro-partida">
         <Icon name="moneda" size={24} />
-        <span class="cifra">{formatGold($view.meta.oro)}</span>
+        <span class="cifras">
+          <span class="cifra" data-testid="oro-total">{formatGold($view.meta.oro)}</span>
+          {#if $view.misiones.abiertas}<span class="gemas cifra" data-testid="gemas"><Icon name="gema" size={13} />{formatNum($view.meta.gemas)}</span>{/if}
+        </span>
       </div>
     {/if}
   </div>
+  {#if !ol}<Menu />{/if}
 </div>
-<div class="avisos">
+<div class="avisos" class:oculto={!!$view.transicion}>
   {#if $view.muro?.caido}
     <div class="aviso caida" data-testid="muralla-caida">{$t('hud.murallaCaida')}</div>
   {/if}
@@ -95,8 +103,13 @@
 {/if}
 {#if !$view.toco && $view.meta.partidas < 3 && !$view.auto.restante}
   <div class="pista" data-testid="pista"><Icon name="mano" size={30} /> {$t('hud.pista')}</div>
+{:else if $view.descansa}
+  <!-- No tocas hace rato: tu círculo descansa (tus tropas siguen). -->
+  <div class="pista" data-testid="pista-descansa"><Icon name="mano" size={30} /> {$t('hud.descansa')}</div>
 {/if}
+<Transicion />
 <Rapida />
+<Aviso />
 {#if __PRUEBAS__}
   <button type="button" class="terminar" onclick={() => juego.endNow()} data-testid="terminar">⏭</button>
 {/if}
@@ -116,14 +129,31 @@
     font-size: 13px;
     pointer-events: none;
   }
+  .cifras {
+    display: grid;
+    line-height: 1;
+  }
+  .gemas {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    color: #6a4bb0;
+    font-size: 13px;
+  }
+  .repite {
+    color: #b0611a;
+    font-weight: 700;
+  }
   .progreso.oleada .hecho {
     background: linear-gradient(#9ad0ff, #4a90e2);
   }
   .pill.runas {
     background: #dcecff;
   }
+  /* Encima del árbol (que empieza debajo del menú): así el menú y sus ventanas quedan por encima. */
   .cabecera {
     position: absolute;
+    z-index: 5;
     top: calc(8px + env(safe-area-inset-top));
     left: 8px;
     right: 8px;
@@ -247,9 +277,12 @@
   .es-jefe {
     color: var(--danger);
   }
+  .avisos.oculto {
+    display: none;
+  }
   .avisos {
     position: absolute;
-    top: calc(98px + env(safe-area-inset-top));
+    top: calc(150px + env(safe-area-inset-top));
     left: 16px;
     right: 16px;
     display: grid;
@@ -353,9 +386,11 @@
       scale: 1.05;
     }
   }
+  /* Modo pruebas: debajo del menú, a la derecha (no tapa nada del juego). */
   .terminar {
     position: absolute;
-    top: calc(96px + env(safe-area-inset-top));
+    z-index: 6;
+    top: calc(206px + env(safe-area-inset-top));
     right: 10px;
     width: 36px;
     height: 32px;

@@ -1,10 +1,10 @@
 // Pruebas de balance: varios jugadores simulados (el que juega sin parar, el que juega a ratos y cobra
-// el oro de app cerrada, el que deja la guardia) y qué tan difícil es cada zona para ellos.
+// el oro de app cerrada, el que deja la app abierta sin tocar) y qué tan difícil es cada zona para ellos.
 // Uso: npx tsx tools/balance.ts [minutos] — imprime un informe.
-import { GUARDIA, JEFE, levelConfig, TALENT_BY_ID, ZONAS, type TalentId } from '../src/core/datos';
-import { PAUSA_ENTRE_PARTIDAS, playAndShop, shop } from '../src/core/bot';
-import { activeGoldPerMinute, idleGoldPerMinute } from '../src/core/inactivo';
-import { createMeta, levelOf, stats, type Meta } from '../src/core/meta';
+import { JEFE, levelConfig, TALENT_BY_ID, ZONAS, type TalentId } from '../src/core/datos';
+import { PAUSA_ENTRE_PARTIDAS, playAndShop, playRun, shop } from '../src/core/bot';
+import { idleGoldPerMinute } from '../src/core/inactivo';
+import { createMeta, finishRun, levelOf, nextLevel, stats, type Meta } from '../src/core/meta';
 import { bestSpot, createSurvivalRun, moveCursor, stepRun } from '../src/core/run';
 import { nivelBaseOlas, survivalUnlocked } from '../src/core/supervivencia';
 import { costoPieza, mejorar, NIVEL_MAX, nivelPieza, PIEZAS } from '../src/core/equipo';
@@ -18,14 +18,14 @@ export interface Informe {
   /** Por zona: partidas, perdidas, cuánto del tiempo usó al ganar (0–1). */
   zonas: Record<string, { partidas: number; perdidas: number; ratio: number[]; nuevo: number[]; muro: number }>;
   jefes: Record<number, number>;
-  oro: { reventar: number; premio: number; inactivo: number; guardia: number };
+  oro: { reventar: number; premio: number; inactivo: number; abierta: number };
   meta: Meta;
 }
 
 function nuevo(nombre: string): Informe {
   const zonas: Informe['zonas'] = {};
   for (const z of ZONAS) zonas[z.id] = { partidas: 0, perdidas: 0, ratio: [], nuevo: [], muro: 0 };
-  return { nombre, porMinuto: new Map(), porHora: new Map(), zonas, jefes: {}, oro: { reventar: 0, premio: 0, inactivo: 0, guardia: 0 }, meta: createMeta() };
+  return { nombre, porMinuto: new Map(), porHora: new Map(), zonas, jefes: {}, oro: { reventar: 0, premio: 0, inactivo: 0, abierta: 0 }, meta: createMeta() };
 }
 
 /** Juega `minutos` seguidos. Devuelve los minutos que de verdad usó. */
@@ -60,8 +60,12 @@ export function activo(minutos: number, seed = 1): Informe {
   return inf;
 }
 
-/** Juega `sesion` min, se va `fuera` h (cobra el oro de app cerrada al volver) o se queda en la guardia. */
-export function aRatos(nombre: string, horas: number, sesion: number, fuera: number, modo: 'cerrada' | 'guardia', seed = 1): Informe {
+/**
+ * Juega `sesion` min y luego, `fuera` h, o cierra la app (cobra el oro de app cerrada al volver) o la deja
+ * abierta sin tocar (desde 0.26.0 los niveles se encadenan solos: el círculo se queda donde quedó, sus tropas
+ * pelean y no compra nada hasta volver).
+ */
+export function aRatos(nombre: string, horas: number, sesion: number, fuera: number, modo: 'cerrada' | 'abierta', seed = 1): Informe {
   const inf = nuevo(nombre);
   const juego = { t: 0 };
   let reloj = 0;
@@ -76,11 +80,17 @@ export function aRatos(nombre: string, horas: number, sesion: number, fuera: num
       m.oro += oro;
       inf.oro.inactivo += oro;
     } else {
-      // En la guardia: el 20 % de lo que ganas jugando (si tienes tropas que peleen solas).
-      const tropas = stats(m).arqueros.cantidad > 0 || stats(m).mago.activo;
-      const oro = tropas ? GUARDIA.eficiencia * activeGoldPerMinute(m) * fuera * 60 : 0;
-      m.oro += oro;
-      inf.oro.guardia += oro;
+      // La app abierta sin tocar: los niveles siguen solos, sin mover el círculo ni comprar.
+      let t = 0;
+      let i = 0;
+      while (t < fuera * 3600) {
+        const nivel = m.jugando;
+        const r = playRun(m, seed + s * 7 + i++ * 31337, Infinity, false, false);
+        const premio = finishRun(m, { ...r, nivel });
+        nextLevel(m, nivel, r.gano);
+        inf.oro.abierta += r.oro + premio;
+        t += r.segundos + PAUSA_ENTRE_PARTIDAS;
+      }
     }
     shop(m, true);
     reloj += fuera * 3600;
@@ -166,8 +176,8 @@ export function imprimir(inf: Informe, marcas: number[], horas = false): void {
   }
   console.log('  jefes (intentos): ' + Object.entries(inf.jefes).map(([n, k]) => `${n}:${k}`).join(' '));
   const o = inf.oro;
-  const total = o.reventar + o.premio + o.inactivo + o.guardia || 1;
-  console.log(`  oro: reventar ${pct(o.reventar / total)} · premio ${pct(o.premio / total)} · app cerrada ${pct(o.inactivo / total)} · guardia ${pct(o.guardia / total)}`);
+  const total = o.reventar + o.premio + o.inactivo + o.abierta || 1;
+  console.log(`  oro: reventar ${pct(o.reventar / total)} · premio ${pct(o.premio / total)} · app cerrada ${pct(o.inactivo / total)} · app abierta sin tocar ${pct(o.abierta / total)}`);
   const m = inf.meta;
   const t = (id: TalentId) => `${levelOf(m, id)}/${TALENT_BY_ID[id].max}`;
   console.log(`  oro: ganancia ${t('oro')} · botín ${t('botin')} · inactivo ${t('inactivo')} · bolsa ${t('bolsa')}; daño ${t('danio')}`);
@@ -177,7 +187,7 @@ if (process.argv[1]?.endsWith('balance.ts')) {
   const minutos = Number(process.argv[2] ?? 180);
   imprimir(activo(minutos), [10, 20, 30, 60, 90, 120, 180].filter((m) => m <= minutos));
   imprimir(aRatos('A ratos: 15 min de juego y 3 h con la app cerrada', 48, 15, 3, 'cerrada'), [6, 12, 24, 48], true);
-  imprimir(aRatos('A ratos: 15 min de juego y 1 h en la guardia', 24, 15, 1, 'guardia'), [3, 6, 12, 24], true);
+  imprimir(aRatos('A ratos: 15 min de juego y 1 h con la app abierta sin tocar', 24, 15, 1, 'abierta'), [3, 6, 12, 24], true);
   const d = dias(Number(process.argv[3] ?? 14));
   console.log(`\n== ${d.inf.nombre}`);
   console.log(d.filas.join('\n'));

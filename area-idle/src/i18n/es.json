@@ -10,7 +10,9 @@
     "murallaCaida": "¡Cayó la muralla! Tus aliados no atacan en este nivel.",
     "jefe": "¡JEFE!",
     "aturdido": "¡Aturdido! ×2 de daño",
-    "furia": "¡Está furioso!"
+    "furia": "¡Está furioso!",
+    "repitiendo": "⟲ Repitiendo",
+    "descansa": "Tu círculo descansa y tus tropas solas juntan menos oro: toca el campo"
   },
   "fin": {
     "reventados": "Reventados",
@@ -28,7 +30,8 @@
     "nuevoCaballero": "¡Nuevo! El Caballero: pelea cuerpo a cuerpo y frena a los enemigos (en el árbol).",
     "nuevoSacerdote": "¡Nuevo! El Sacerdote: luz sagrada y cura al caballero y a la muralla (en el árbol).",
     "nuevoBruja": "¡Nuevo! La Bruja: rayos de oscuridad que atraviesan a todos (en el árbol).",
-    "nuevoElemento": "¡Nuevo! Ya puedes cambiar el elemento de tu círculo (en tu árbol, con un anuncio)."
+    "nuevoElemento": "¡Nuevo! Ya puedes cambiar el elemento de tu círculo (en tu árbol, con un anuncio).",
+    "seguir": "Seguir jugando"
   },
   "arbol": {
     "jugar": "Jugar nivel",
@@ -42,8 +45,7 @@
     "requiereNivel": "Llega al nivel {n}"
   },
   "principal": {
-    "mejorar": "Mejorar",
-    "pista": "Toca el campo para lanzar flechas"
+    "mejorar": "Mejorar"
   },
   "talentos": {
     "danio": {
@@ -548,9 +550,6 @@
     "estandarteTexto": "Poder en el PvP +{a}% → +{b}% ({n}/{max})",
     "como": "Medallas: 3 por pelea ganada, 1 por perdida y un premio al terminar la semana."
   },
-  "guardia": {
-    "explica": "Guardia: mientras estás aquí, tus tropas pelean solas contra pocos enemigos (10 % de lo que ganas jugando)."
-  },
   "oleadas": {
     "titulo": "Supervivencia",
     "ola": "Oleada {n}",
@@ -650,5 +649,20 @@
     "nuevo": "¡Nuevo!",
     "max": "Al máximo",
     "pista": "¡Toca para mejorar!"
+  },
+  "transicion": {
+    "faltaron": "Faltaron {n}",
+    "baja": "Bajas al nivel {n} para juntar oro",
+    "repite": "Otra vez el nivel {n}",
+    "sigue": "Sigue el nivel {n}"
+  },
+  "aviso": {
+    "titulo": "¡Algo nuevo!",
+    "ok": "¡Vamos!"
+  },
+  "menu": {
+    "mas": "Más",
+    "avanzar": "Avanzar al ganar",
+    "cerrada": "con la app cerrada"
   }
 }

@@ -1,21 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { playAndShop, playRun, quickBuy, simulatePlay } from '../src/core/bot';
 import { quickPicks, RAPIDA } from '../src/core/rapida';
-import { applyStats } from '../src/core/run';
+import { applyStats, circleFiring, goldFactor } from '../src/core/run';
 import { activeGoldPerMinute, idleGoldPerMinute, idleReward, idleUnlocked } from '../src/core/inactivo';
 import { isBossLevel, JEFE, JEFES, bossFor, zoneOf, DESDE, INACTIVO, ROJO_DESDE, AZUL_DESDE, DAMAGE_TYPES, damageMultiplier, ENEMIES, levelConfig, PRIMERA_OLA, SECCIONES, TALENT_BY_ID, TALENTS } from '../src/core/datos';
 import { formatClock, formatNum } from '../src/core/format';
-import { buyTalent, chooseLevel, costOf, createMeta, finishRun, levelOf, loadMeta, talentState, talentVisible } from '../src/core/meta';
+import { buyTalent, chooseLevel, costOf, createMeta, finishRun, levelOf, loadMeta, nextLevel, talentState, talentVisible } from '../src/core/meta';
 import { ARMADURA, bestSpot as mejorLugar, hidden, inAir, createSurvivalRun, jefesOla, runasOla, OLEADAS } from '../src/core/run';
 import { EQUIPO, baseChance, bonosEquipo, chanceOf, costoPieza, emptyEquipo, loadEquipo, mejorar, NIVEL_MAX, SUERTE_POR_FALLO, tierDe } from '../src/core/equipo';
 import { ENTRADAS_MAX, RECARGA_ENTRADA_MS, emptySupervivencia, nivelBaseOlas, refillEntradas, survivalUnlocked, usarEntrada } from '../src/core/supervivencia';
 import { SUPERVIVENCIA_DESDE } from '../src/core/datos';
 import { ANUNCIO, adGold, adStatus, autoBoostLeft, canWatchAd, claimAdGold, claimAutoBoost, loadAnuncios } from '../src/core/anuncios';
 import { AUTO_ANUNCIO } from '../src/core/datos';
-import { circleActive as circuloActivo } from '../src/core/run';
-import { autoAiming, circleActive, createGuardRun, guardLevel, startGuardRun, updateGuardRun } from '../src/core/run';
+import { autoAiming } from '../src/core/run';
 import { AUTOAPUNTAR } from '../src/core/datos';
-import { CURVA, GUARDIA, ORO_TALENTOS } from '../src/core/datos';
+import { CURVA, ORO_TALENTOS } from '../src/core/datos';
 import { ALLY_ROW, archerSpots, bossOf, createRun, DAMAGE_TYPE_OF, FIELD_W, moveCursor, startRun, stepRun, type Run, type RunEvent } from '../src/core/run';
 import { KNIGHT_R, priestSpot, slowFactor, witchSpot } from '../src/core/run';
 import { BASE, BRUJA_DESDE, CABALLERO_DESDE, ELEMENTO_DESDE, HIELO, SACERDOTE_DESDE } from '../src/core/datos';
@@ -952,78 +951,6 @@ describe('PvP', () => {
   });
 });
 
-describe('modo guardia', () => {
-  const tropas = computeStats({ danio: 3, arqueros: 1, masArqueros: 2 });
-  it('salen enemigos del nivel más alto superado (sin jefes)', () => {
-    expect(guardLevel(1)).toBe(1);
-    expect(guardLevel(8)).toBe(7);
-    expect(guardLevel(11)).toBe(9);
-    expect(guardLevel(21)).toBe(19);
-  });
-  it('sin tocar, tu círculo no dispara; salen pocos, uno cada 2.5 s, y no se acaba', () => {
-    const run = createGuardRun(computeStats({}), 560, 5, 1, 1);
-    const events = startGuardRun(run);
-    expect(events.filter((e) => e.type === 'spawn')).toHaveLength(GUARDIA.iniciales);
-    const todos: RunEvent[] = [];
-    for (let i = 0; i < 20 * 60; i++) todos.push(...stepRun(run, 0.05));
-    expect(todos.some((e) => e.type === 'shot' || e.type === 'impact')).toBe(false);
-    expect(todos.some((e) => e.type === 'end')).toBe(false);
-    expect(run.terminada).toBe(false);
-    // Sin tropas nadie los revienta: se llenan hasta el tope y ahí paran.
-    expect(run.enemies).toHaveLength(GUARDIA.max);
-  });
-  it('si tocas el campo, tu círculo dispara ahí (sus bajas dan el oro de la guardia) y descansa unos segundos después', () => {
-    const run = createGuardRun(computeStats({ danio: 50 }), 560, 3, 0.5, 9);
-    startGuardRun(run);
-    expect(circleActive(run)).toBe(false);
-    for (const e of run.enemies) Object.assign(e, { x: 150, y: 200, vx: 0, vy: 0, giro: 99 });
-    moveCursor(run, 150, 200);
-    expect(circleActive(run)).toBe(true);
-    const ev: RunEvent[] = [];
-    for (let i = 0; i < 40; i++) ev.push(...stepRun(run, 0.05));
-    expect(ev.some((e) => e.type === 'shot' && e.fuente === 'jugador')).toBe(true);
-    const bajas = ev.filter((e) => e.type === 'kill').length;
-    expect(bajas).toBeGreaterThanOrEqual(GUARDIA.iniciales);
-    expect(run.oro).toBeCloseTo(bajas * 0.5);
-    // Pasado el reposo sin tocar, deja de disparar (y no junta disparos para después).
-    for (let i = 0; i < GUARDIA.reposo * 20; i++) stepRun(run, 0.05);
-    expect(circleActive(run)).toBe(false);
-    const luego: RunEvent[] = [];
-    for (let i = 0; i < 100; i++) luego.push(...stepRun(run, 0.05));
-    expect(luego.some((e) => e.type === 'shot')).toBe(false);
-    moveCursor(run, 100, 100);
-    expect(stepRun(run, 0.05).filter((e) => e.type === 'shot')).toHaveLength(1);
-  });
-  it('tus tropas revientan y cada baja da el oro fijo de la guardia', () => {
-    const run = createGuardRun(tropas, 560, 3, 0.5, 2);
-    startGuardRun(run);
-    let bajas = 0;
-    for (let i = 0; i < 60 * 20; i++) bajas += stepRun(run, 0.05).filter((e) => e.type === 'kill').length;
-    expect(bajas).toBeGreaterThan(15);
-    expect(run.oro).toBeCloseTo(bajas * 0.5);
-  });
-  it('nadie ataca la muralla ni marcha hacia ella', () => {
-    const run = createGuardRun(computeStats({}), 560, 16, 1, 3);
-    run.enemies.push({ id: 900, kind: 'orco', x: 100, y: 200, vx: 0, vy: 8, vida: 1e9, vidaMax: 1e9, giro: 0.5, tiro: 0.01 });
-    run.enemies.push({ id: 901, kind: 'goblin', x: 200, y: 200, vx: 0, vy: 0, vida: 1e9, vidaMax: 1e9, giro: 0.5, tiro: 0.01 });
-    const todos: RunEvent[] = [];
-    for (let i = 0; i < 400; i++) todos.push(...stepRun(run, 0.05));
-    expect(todos.some((e) => e.type === 'sling' || e.type === 'wallHit')).toBe(false);
-    expect(run.muro.vida).toBe(run.muro.max);
-  });
-  it('al comprar, la guardia toma las nuevas tropas sin empezar de nuevo', () => {
-    const run = createGuardRun(computeStats({ arqueros: 1 }), 560, 3, 1, 4);
-    startGuardRun(run);
-    const enemigos = run.enemies.length;
-    updateGuardRun(run, computeStats({ arqueros: 1, masArqueros: 2 }), 2);
-    expect(run.arcos).toHaveLength(1);
-    expect(run.stats.arqueros.objetivos).toBe(3);
-    expect(run.guardia!.oroPorBaja).toBe(2);
-    expect(run.stats.duracion).toBe(Infinity);
-    expect(run.enemies).toHaveLength(enemigos);
-  });
-});
-
 describe('autoapuntado', () => {
   const enGrupo = (run: Run) => {
     for (let i = 0; i < 6; i++) run.enemies.push({ id: 700 + i, kind: 'verde', x: 300 + (i % 3) * 4, y: 120 + i * 3, vx: 0, vy: 0, vida: 1e9, vidaMax: 1e9, giro: 999 });
@@ -1045,6 +972,8 @@ describe('autoapuntado', () => {
   it('con el talento va solo hacia el grupo, despacio', () => {
     const run = createRun(computeStats({ autoapuntar: 1 }), 560, 1, 1);
     run.stats = { ...run.stats, ritmo: 0, duracion: 999 };
+    // Sin tocar desde hace rato (una partida nueva empieza como si acabaras de tocar).
+    run.manual = 99;
     enGrupo(run);
     const inicio = { ...run.cursor };
     expect(autoAiming(run)).toBe(true);
@@ -1549,8 +1478,7 @@ describe('oro por ver un anuncio', () => {
     expect(loadAnuncios({ dia: 5, vistos: -2, ultimo: 'x' })).toEqual({ dia: '', vistos: 0, ultimo: 0 });
     expect(loadMeta({ nivel: 4 }).anuncios).toEqual({ dia: '', vistos: 0, ultimo: 0 });
   });
-  it('con el oro por minuto más bajo: la guardia da 10 % y la app cerrada 5 % (+1 % por nivel de Oro inactivo)', () => {
-    expect(GUARDIA.eficiencia).toBe(0.1);
+  it('con la app cerrada se gana el 5 % (+1 % por nivel de Oro inactivo)', () => {
     expect(INACTIVO.eficiencia).toBe(0.05);
     expect(computeStats({ inactivo: TALENT_BY_ID.inactivo.max }).inactivo.eficiencia).toBeCloseTo(0.05 + 0.01 * TALENT_BY_ID.inactivo.max);
   });
@@ -1628,7 +1556,7 @@ describe('caballero y sacerdote', () => {
     expect(ev.some((e) => e.type === 'knightHit')).toBe(true);
     expect(ev.some((e) => e.type === 'kill' && e.id === 900 && e.fuente === 'caballero')).toBe(true);
   });
-  it('los que lo tocan le pegan; si se queda sin vida cae y vuelve con toda su vida (en guardia, no le pegan)', () => {
+  it('los que lo tocan le pegan; si se queda sin vida cae y vuelve con toda su vida', () => {
     const run = createRun(computeStats({ caballero: 1 }), 600, 30, 2);
     quieto(run);
     const c = run.caballero!;
@@ -1641,11 +1569,6 @@ describe('caballero y sacerdote', () => {
     for (let i = 0; i < 400 && !ev.some((e) => e.type === 'knightUp'); i++) ev.push(...stepRun(run, 0.05));
     expect(ev.some((e) => e.type === 'knightUp')).toBe(true);
     expect(c.vida).toBe(c.max);
-    const g = createGuardRun(computeStats({ caballero: 1 }), 600, 30, 1, 3);
-    const k = g.caballero!;
-    g.enemies.push({ id: 920, kind: 'minotauro', x: k.x, y: k.y - 6, vx: 0, vy: 0, vida: 1e9, vidaMax: 1e9, giro: 99 });
-    for (let i = 0; i < 200; i++) stepRun(g, 0.05);
-    expect(k.vida).toBe(k.max);
   });
   it('en la Supervivencia frena a los que marchan: se quedan peleando con él', () => {
     const run = createSurvivalRun(computeStats({ caballero: 1, coraza: 15 }), 600, 5, 10, 4);
@@ -1772,6 +1695,7 @@ describe('autoapuntado por anuncio (media hora)', () => {
   it('con él, tu círculo va solo y rápido a donde hay más (aunque no tengas el talento), y tocar lo deja un momento', () => {
     const run = createRun(computeStats({}), 600, 5, 21);
     run.stats = { ...run.stats, ritmo: 0 };
+    run.manual = 99;
     run.enemies = [];
     for (let i = 0; i < 5; i++) run.enemies.push({ id: 990 + i, kind: 'verde', x: 300 + (i % 2) * 6, y: 120 + i * 4, vx: 0, vy: 0, vida: 1e9, vidaMax: 1e9, giro: 99 });
     expect(autoAiming(run)).toBe(false);
@@ -1786,17 +1710,6 @@ describe('autoapuntado por anuncio (media hora)', () => {
     expect(autoAiming(run)).toBe(false);
     for (let i = 0; i < Math.ceil(AUTO_ANUNCIO.espera / 0.05) + 1; i++) stepRun(run, 0.05);
     expect(autoAiming(run)).toBe(true);
-  });
-  it('en la pantalla principal también: el círculo aparece donde hay enemigos y dispara sin tocar', () => {
-    const run = createGuardRun(computeStats({ danio: 20 }), 600, 5, 1, 22);
-    startGuardRun(run);
-    expect(circuloActivo(run)).toBe(false);
-    run.autoBoost = true;
-    expect(circuloActivo(run)).toBe(true);
-    const ev: RunEvent[] = [];
-    for (let i = 0; i < 40; i++) ev.push(...stepRun(run, 0.05));
-    expect(run.cursor.x).toBeGreaterThanOrEqual(0);
-    expect(ev.some((e) => e.type === 'shot' && e.fuente === 'jugador')).toBe(true);
   });
 });
 
@@ -1973,5 +1886,72 @@ describe('barra de mejora rápida (0.25.0)', () => {
     otro.oro = 50;
     expect(quickBuy(otro)).toBe(true);
     expect(otro.oro).toBeLessThan(50);
+  });
+});
+
+describe('ciclo continuo (0.26.0)', () => {
+  it('si ganas, sube al más alto abierto; si pierdes, baja uno; al ganar ese vuelve a subir', () => {
+    const m = createMeta();
+    m.nivel = 12;
+    m.jugando = 12;
+    nextLevel(m, 12, false);
+    expect(m.jugando).toBe(11);
+    // Pierde también el 11: sigue bajando.
+    nextLevel(m, 11, false);
+    expect(m.jugando).toBe(10);
+    nextLevel(m, 10, true);
+    expect(m.jugando).toBe(12);
+    // Nunca menos del 1.
+    m.jugando = 1;
+    nextLevel(m, 1, false);
+    expect(m.jugando).toBe(1);
+  });
+  it('con Avanzar apagado, al ganar repite el mismo (para juntar oro); se guarda', () => {
+    const m = createMeta();
+    expect(m.avanzar).toBe(true);
+    m.nivel = 9;
+    m.avanzar = false;
+    nextLevel(m, 7, true);
+    expect(m.jugando).toBe(7);
+    nextLevel(m, 7, false);
+    expect(m.jugando).toBe(6);
+    expect(loadMeta(JSON.parse(JSON.stringify(m))).avanzar).toBe(false);
+    expect(loadMeta({ nivel: 3 }).avanzar).toBe(true);
+  });
+});
+
+describe('tu círculo descansa si no tocas (0.26.0)', () => {
+  it('a los 30 s sin tocar deja de disparar (tus tropas siguen); tocar lo despierta; con el anuncio de autoapuntado no descansa', () => {
+    const run = createRun(computeStats({ danio: 5 }), 600, 3, 4);
+    run.stats = { ...run.stats, ritmo: 0, duracion: 999 };
+    moveCursor(run, 180, 300);
+    run.enemies = [{ id: 950, kind: 'verde', x: 180, y: 300, vx: 0, vy: 0, vida: 1e12, vidaMax: 1e12, giro: 99 }];
+    const disparos = (n: number) => {
+      let k = 0;
+      for (let i = 0; i < n; i++) k += stepRun(run, 0.05).filter((e) => e.type === 'shot' && e.fuente === 'jugador').length;
+      return k;
+    };
+    expect(disparos(20)).toBeGreaterThan(0);
+    run.manual = CIRCULO.reposo + 1;
+    expect(circleFiring(run)).toBe(false);
+    expect(disparos(40)).toBe(0);
+    moveCursor(run, 180, 300);
+    expect(circleFiring(run)).toBe(true);
+    expect(disparos(20)).toBeGreaterThan(0);
+    run.manual = 999;
+    run.autoBoost = true;
+    expect(circleFiring(run)).toBe(true);
+    // Mientras descansa, las bajas dan solo una parte del oro.
+    run.autoBoost = false;
+    run.manual = 0;
+    expect(goldFactor(run)).toBe(1);
+    run.manual = 999;
+    expect(goldFactor(run)).toBe(CIRCULO.ausente);
+    run.autoBoost = true;
+    expect(goldFactor(run)).toBe(1);
+    // El talento no alcanza: si te vas, descansa igual.
+    run.autoBoost = false;
+    run.stats = { ...run.stats, autoapuntar: { velocidad: 12 } };
+    expect(circleFiring(run)).toBe(false);
   });
 });

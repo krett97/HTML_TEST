@@ -2,7 +2,7 @@
 // escena (eventos de la partida) y a la interfaz (la vista, un store de Svelte).
 import { writable, type Readable } from 'svelte/store';
 import { TALENT_BY_ID, type TalentId } from '../core/datos';
-import { buyTalent, chooseLevel, costOf, createMeta, finishRun, levelOf, loadMeta, stats, type Meta } from '../core/meta';
+import { buyTalent, costOf, createMeta, finishRun, levelOf, loadMeta, nextLevel, stats, type Meta } from '../core/meta';
 import { quickPicks } from '../core/rapida';
 import { idleGoldPerMinute, idleReward, idleUnlocked } from '../core/inactivo';
 import { simulatePlay, type SimulatedPlay } from '../core/bot';
@@ -10,8 +10,8 @@ import { claimableCount, claimBonus, claimMission, missionsUnlocked, rollDaily }
 import { createSurvivalRun } from '../core/run';
 import { mejorar, type Intento, type PiezaId } from '../core/equipo';
 import { ENTRADAS_MAX, msHastaEntrada, nivelBaseOlas, refillEntradas, survivalUnlocked, usarEntrada } from '../core/supervivencia';
-import { applyStats, bossOf, createGuardRun, createRun, moveCursor, startGuardRun, startRun, stepRun, updateGuardRun, type Run, type RunEvent } from '../core/run';
-import { BRUJA_DESDE, CABALLERO_DESDE, ELEMENTO_DESDE, ENEMIES, GUARDIA, levelConfig, SACERDOTE_DESDE, type DamageType, type EnemyKind, type ZoneId } from '../core/datos';
+import { applyStats, bossOf, circleFiring, createRun, moveCursor, startRun, stepRun, type Run, type RunEvent } from '../core/run';
+import { BRUJA_DESDE, CABALLERO_DESDE, ELEMENTO_DESDE, ENEMIES, levelConfig, SACERDOTE_DESDE, type DamageType, type EnemyKind, type ZoneId } from '../core/datos';
 import { locale, detectLocale } from '../i18n';
 import type { AudioEngine, SoundId } from '../services/audio';
 import { buyShop, endWeek, fight, INTENTOS_MAX, pvpUnlocked, syncPvp, type FightResult, type ShopId } from '../core/pvp';
@@ -22,7 +22,28 @@ import { cleanName, rankingEntry, rankingUnlocked } from '../core/ranking';
 import { adStatus, autoBoostLeft, canWatchAd, claimAdGold, claimAutoBoost, ANUNCIO, type EstadoAnuncio } from '../core/anuncios';
 import { createAds, type AdsService } from '../services/ads';
 
-export type Fase = 'jugando' | 'fin' | 'arbol';
+/**
+ * Desde 0.26.0 hay una sola pantalla: los niveles se encadenan solos ('jugando'). 'fin' es solo el resultado
+ * de la Supervivencia.
+ */
+export type Fase = 'jugando' | 'fin';
+
+/** Cuánto dura el letrero entre niveles (s): un respiro, más largo si perdiste (para leer cuánto faltó). */
+export const TRANSICION = { gano: 1.6, perdio: 2.4 } as const;
+
+/** Lo que se abre con un nivel nuevo: sale una tarjeta que pausa el juego hasta que la cierras. */
+export type Aviso = 'inactivo' | 'misiones' | 'ranking' | 'pvp' | 'supervivencia' | 'caballero' | 'sacerdote' | 'bruja' | 'elemento';
+
+/** Entre un nivel y el siguiente: cómo te fue y a cuál vas. */
+export interface Transicion {
+  gano: boolean;
+  nivel: number;
+  siguiente: number;
+  premio: number;
+  oro: number;
+  /** En un nivel de jefe: cuál y cuánta vida le quedó (si perdiste). */
+  jefe: { kind: EnemyKind; queda: number } | null;
+}
 
 export interface Vista {
   fase: Fase;
@@ -48,41 +69,30 @@ export interface Vista {
   auto: { abierto: boolean; restante: number };
   /** Oro por minuto sin jugar y hasta cuántas horas (null si aún no se abre). */
   ritmoInactivo: { porMinuto: number; horas: number } | null;
-  /** Esta partida abrió el oro por inactividad (aviso en el fin). */
-  abrioInactivo: boolean;
-  /** Esta partida abrió las misiones y las gemas (nivel 11). */
-  abrioMisiones: boolean;
   /** Misiones abiertas y cuántas cosas hay para cobrar. */
   misiones: { abiertas: boolean; listas: number };
   /** Ranking (desde el nivel 17): si ya se abrió y tu nombre. */
   ranking: { abierto: boolean; nombre: string };
-  abrioRanking: boolean;
   /** PvP (desde el nivel 19). */
   pvp: { abierto: boolean };
-  /** Modo guardia andando (la pantalla principal): cuánto oro da por minuto si se revienta a todos, y si ya tienes tropas que peleen solas. */
-  guardia: { porMinuto: number; tropas: boolean } | null;
-  /** En la pantalla principal: el árbol de mejoras abierto encima del campo. */
+  /** El árbol de mejoras abierto encima del juego (lo pausa). */
   mejorando: boolean;
-  /** Aún no has tocado el campo en la pantalla principal (sale la pista "toca para lanzar flechas"). */
-  pistaGuardia: boolean;
-  abrioPvp: boolean;
   /** Supervivencia (desde el nivel 26): si ya se abrió, entradas, cuánto falta para la siguiente y récord. */
   supervivencia: { abierto: boolean; entradas: number; max: number; espera: number; record: number };
-  abrioSupervivencia: boolean;
-  /** Se acaba de abrir el Caballero (nivel 21) o el Sacerdote (nivel 31). */
-  abrioCaballero: boolean;
-  abrioSacerdote: boolean;
-  /** Se acaba de abrir la Bruja (nivel 41) o el cambio de elemento de tu círculo (nivel 45). */
-  abrioBruja: boolean;
-  abrioElemento: boolean;
+  /** Entre un nivel y el siguiente (un letrero de un par de segundos). */
+  transicion: Transicion | null;
+  /** Lo que se acaba de abrir (tarjeta que pausa el juego hasta cerrarla). */
+  aviso: Aviso[];
+  /** Al ganar, subir al siguiente nivel (si no, repite el mismo para juntar oro). */
+  avanzar: boolean;
+  /** El juego está en pausa (un panel, un anuncio, la bienvenida o un aviso). */
+  pausa: boolean;
   /** En una partida de Supervivencia: la oleada, su tiempo, cuántos van y las Runas juntadas. */
   oleada: { ola: number; restante: number; duracion: number; total: number; muertos: number; bote: number; pausa: boolean; jefes: number } | null;
   /** Cómo te fue en la Supervivencia que acaba de terminar. */
   finOleadas: { olas: number; runas: number; oro: number; record: boolean } | null;
   /** El jefe del nivel (si es de jefe): quién, su vida y si está aturdido o furioso. */
   jefe: { kind: EnemyKind; vida: number; max: number; aturdido: boolean; furia: boolean } | null;
-  /** El nivel elegido en el árbol es de jefe (corona en el selector). */
-  nivelDeJefe: boolean;
   /** La zona del nivel que se juega (o del elegido, fuera de la partida). */
   zona: ZoneId;
 
@@ -95,6 +105,8 @@ export interface Vista {
    * alcanza, y si va la pista de "toca para mejorar" (la primera vez que te alcanza).
    */
   rapida: { botones: BotonRapido[]; pista: boolean } | null;
+  /** Tu círculo descansa porque no tocas hace rato (sale una pista para tocar). */
+  descansa: boolean;
 }
 
 export interface BotonRapido {
@@ -113,36 +125,30 @@ export class Juego {
   readonly view: Readable<Vista> = this.vista;
   private listeners: Listener[] = [];
   private playListeners: (() => void)[] = [];
-  private guardListeners: (() => void)[] = [];
   private toco = false;
   private partida = 0;
   private premio = 0;
 
   private pendiente: { segundos: number; oro: number; tope: boolean } | null = null;
-  private abrioInactivo = false;
-  private abrioMisiones = false;
-  private abrioRanking = false;
-  private abrioPvp = false;
-  private abrioSupervivencia = false;
-  private abrioCaballero = false;
-  private abrioSacerdote = false;
-  private abrioBruja = false;
-  private abrioElemento = false;
+  /** Entre niveles: el letrero y cuánto le falta. */
+  private transicion: (Transicion & { falta: number }) | null = null;
+  private aviso: Aviso[] = [];
+  /** Los paneles abiertos encima del juego (misiones, ranking, PvP…): mientras haya alguno, pausa. */
+  private paneles = new Set<string>();
   /** Lo que empieza con el siguiente "¡Jugar!": un nivel o la Supervivencia. */
   private siguiente: 'nivel' | 'oleadas' = 'nivel';
   private finOleadas: Vista['finOleadas'] = null;
   /** El ranking compartido (en Claude) o solo tu fila (fuera de Claude). */
   readonly ranking = new RankingService();
-  /** Al abrir: quien ya jugó llega a la pantalla principal; quien es nuevo, directo a jugar. */
   fase: Fase = 'jugando';
-  /** El árbol de mejoras abierto sobre la pantalla principal. */
+  /** El árbol de mejoras abierto encima del juego. */
   private mejorando = false;
-  /** Lo que tapa la barra de abajo de la pantalla principal (px): la escena sube la muralla para que se vea. */
-  abajo = 0;
-  /** Lo mismo con la barra de mejora rápida de un nivel (px; se mide al verla, esto es lo esperado). */
+  /** Lo que tapa la barra de mejora rápida (px; se mide al verla, esto es lo esperado): la escena sube la muralla. */
   abajoNivel = 96;
   /** El oro del nivel que ya pasó a tu bolsa (cada baja paga al momento). */
   private cobrado = 0;
+  /** Segundos de juego sin tocar el campo (pasa de un nivel al siguiente: si te fuiste, tu círculo sigue descansando). */
+  private sinTocar = 0;
   private buyListeners: ((id: TalentId) => void)[] = [];
   private ultimaVista = 0;
 
@@ -152,7 +158,6 @@ export class Juego {
   ) {
     this.meta = loadMeta(loadRaw());
     this.pendiente = idleReward(this.meta, Date.now());
-    this.fase = this.meta.partidas > 0 ? 'arbol' : 'jugando';
     this.audio.enabled = this.meta.ajustes.sonido;
     locale.set(this.meta.ajustes.idioma ?? detectLocale());
     this.save();
@@ -200,8 +205,7 @@ export class Juego {
       this.meta.elemento = tipo;
       this.audio.play('compra');
       this.save();
-      // La guardia toma el elemento nuevo.
-      if (this.run?.guardia) updateGuardRun(this.run, stats(this.meta), this.oroGuardia());
+      this.applyToRun();
     }
     this.publish();
     return r.rewarded;
@@ -228,7 +232,7 @@ export class Juego {
   toggleIceArrows(): void {
     this.meta.flechasHielo = !this.meta.flechasHielo;
     this.save();
-    if (this.run?.guardia) updateGuardRun(this.run, stats(this.meta), this.oroGuardia());
+    this.applyToRun();
     this.publish();
   }
 
@@ -270,40 +274,51 @@ export class Juego {
     return () => (this.listeners = this.listeners.filter((l) => l !== fn));
   }
 
-  /** La escena se apunta para saber cuándo empezar la guardia (al entrar al árbol). */
-  onGuard(fn: () => void): () => void {
-    this.guardListeners.push(fn);
-    return () => (this.guardListeners = this.guardListeners.filter((l) => l !== fn));
+  /** Lo comprado (en el árbol, la Herrería, el elemento…) lo toma al momento el nivel que se juega. */
+  private applyToRun(): void {
+    const run = this.run;
+    if (run && !run.oleadas) applyStats(run, stats(this.meta));
   }
 
-  /** ¿Hay tropas para la guardia? (al menos un arquero o el mago) */
-  get hayTropas(): boolean {
-    const s = stats(this.meta);
-    return s.arqueros.cantidad > 0 || s.mago.activo;
+  /** ¿El juego está en pausa? (un panel abierto, el árbol, un anuncio, la bienvenida o un aviso) */
+  get pausado(): boolean {
+    return this.paneles.size > 0 || this.mejorando || this.viendoAnuncio || !!this.pendiente || this.aviso.length > 0;
   }
 
-  /** Oro por baja en guardia: el 10 % de lo que de verdad ganas jugando, si se revienta a todos. */
-  private oroGuardia(): number {
-    return GUARDIA.eficiencia * activeGoldPerMinute(this.meta) * (GUARDIA.cada / 60);
+  /** Un panel encima del juego se abrió o se cerró (mientras haya alguno, el juego espera). */
+  setPanel(nombre: string, abierto: boolean): void {
+    if (abierto === this.paneles.has(nombre)) return;
+    if (abierto) this.paneles.add(nombre);
+    else this.paneles.delete(nombre);
+    this.publish();
   }
 
-  /** Oro por minuto de la guardia (si tus tropas alcanzan a todos). */
-  get ritmoGuardia(): number {
-    return GUARDIA.eficiencia * activeGoldPerMinute(this.meta);
+  /** Avanzar (al ganar, subir) o quedarse repitiendo el nivel para juntar oro. */
+  toggleAdvance(): void {
+    this.meta.avanzar = !this.meta.avanzar;
+    // Si lo vuelves a prender mientras repites uno de abajo, el siguiente es el más alto.
+    this.save();
+    this.publish();
   }
 
-  /** Empieza la guardia (la pantalla principal) en un campo de `alto` unidades: pocos enemigos, tus tropas y tu círculo si tocas. */
-  startGuard(alto: number, arriba?: number): RunEvent[] {
-    if (this.fase !== 'arbol') {
-      if (this.run?.guardia) this.run = null;
-      return [];
-    }
-    this.run = createGuardRun(stats(this.meta), alto, this.meta.nivel, this.oroGuardia(), Date.now(), arriba);
-    return startGuardRun(this.run);
+  /** Cerraste la tarjeta de lo que se abrió: sigue el juego. */
+  dismissNotice(): void {
+    this.aviso = [];
+    this.publish();
   }
 
-  private guard(): void {
-    for (const fn of this.guardListeners) fn();
+  /** Vuelve a empezar el nivel que toca ya (sin letrero y con el árbol cerrado): al volver de la Supervivencia. */
+  restartLevel(): void {
+    this.mejorando = false;
+    this.restartRun();
+  }
+
+  /** Empieza ya el nivel que toca (sin letrero), dejando el árbol como esté (modo pruebas). */
+  private restartRun(): void {
+    this.transicion = null;
+    this.fase = 'jugando';
+    this.finOleadas = null;
+    this.play();
   }
 
   /** La escena se apunta para saber cuándo empezar otra partida (botón ¡Jugar! u Otra vez). */
@@ -329,6 +344,7 @@ export class Juego {
       return [];
     }
     this.run = createRun(stats(this.meta), alto, this.meta.jugando, Date.now(), arriba);
+    this.run.manual = this.sinTocar;
     this.finOleadas = null;
     this.cobrado = 0;
 
@@ -341,14 +357,29 @@ export class Juego {
     return events;
   }
 
-  /** Lo llama la escena cada cuadro. */
-  step(dt: number): RunEvent[] {
+  /** Lo llama la escena cada cuadro (`forzar`: aunque esté en pausa, para el modo pruebas). */
+  step(dt: number, forzar = false): RunEvent[] {
     const run = this.run;
     if (!run) return [];
     // El autoapuntado del anuncio anda mientras dure su media hora (se acaba solo, aunque sea a media partida).
     run.autoBoost = this.meta.autoHasta > Date.now();
-    if (run.guardia) return this.stepGuard(run, dt);
     if (this.fase !== 'jugando') return [];
+    if (this.pausado && !forzar) {
+      // En pausa no corre nada (ni el letrero entre niveles); la vista se refresca de vez en cuando.
+      this.publishThrottled(250);
+      return [];
+    }
+    // Entre niveles: el letrero un momento y luego, solo, el que sigue.
+    if (this.transicion) {
+      this.transicion.falta -= dt;
+      if (this.transicion.falta <= 0) {
+        this.transicion = null;
+        this.play();
+      } else this.publishThrottled(150);
+      return [];
+    }
+    if (run.terminada) return [];
+    this.sinTocar += dt;
     const events = stepRun(run, dt);
     // En un nivel, el oro de cada baja va a tu bolsa al momento (así la barra de mejora rápida se enciende
     // a mitad de la pelea); la Supervivencia paga al final.
@@ -393,37 +424,19 @@ export class Juego {
     return events;
   }
 
-  /** La guardia: tus tropas (y tu círculo si tocas); el oro va directo a tu bolsa. Suena al reventar y cuando cae tu lluvia de flechas. */
-  private stepGuard(run: Run, dt: number): RunEvent[] {
-    if (this.fase !== 'arbol') return [];
-    const events = stepRun(run, dt);
-    if (events.some((e) => e.type === 'kill')) this.audio.play('pop');
-    else if (events.some((e) => e.type === 'impact' && e.fuente === 'jugador')) this.audio.play('disparo');
-    for (const fn of this.listeners) fn(events, run);
-    if (run.oro > 0) {
-      this.meta.oro += run.oro;
-      run.oro = 0;
-    }
+  private publishThrottled(ms: number): void {
     const now = performance.now();
-    if (now - this.ultimaVista > 250) {
+    if (now - this.ultimaVista > ms) {
       this.ultimaVista = now;
       this.publish();
     }
-    return events;
   }
 
   /** El jugador tocó (o arrastró) en el campo: el círculo se queda ahí (en la pantalla principal también). */
   tap(x: number, y: number): void {
-    if (!this.run || (this.fase !== 'jugando' && !(this.fase === 'arbol' && this.run.guardia))) return;
+    if (!this.run || this.fase !== 'jugando' || this.pausado) return;
     moveCursor(this.run, x, y);
-    if (this.run.guardia) {
-      if (!this.meta.vistos.includes('toqueGuardia')) {
-        this.meta.vistos.push('toqueGuardia');
-        this.save();
-        this.publish();
-      }
-      return;
-    }
+    this.sinTocar = 0;
     if (!this.toco) {
       this.toco = true;
       this.publish();
@@ -442,62 +455,51 @@ export class Juego {
     const pvpAntes = pvpUnlocked(this.meta);
     const supervivenciaAntes = survivalUnlocked(this.meta);
     const nivelAntes = this.meta.nivel;
-    this.premio = finishRun(this.meta, { oro: run.oro, cobrado: this.cobrado, reventados: run.reventados, gano, nivel: run.nivel.nivel, porTipo: run.porTipo, muroCaido: run.muro.caido, jefe: run.nivel.jefe?.kind ?? null, segundos: run.t });
-    this.abrioInactivo = !antes && idleUnlocked(this.meta);
-    this.abrioMisiones = !misionesAntes && missionsUnlocked(this.meta);
-    this.abrioRanking = !rankingAntes && rankingUnlocked(this.meta);
-    this.abrioPvp = !pvpAntes && pvpUnlocked(this.meta);
-    this.abrioSupervivencia = !supervivenciaAntes && survivalUnlocked(this.meta);
-    this.abrioCaballero = nivelAntes < CABALLERO_DESDE && this.meta.nivel >= CABALLERO_DESDE;
-    this.abrioSacerdote = nivelAntes < SACERDOTE_DESDE && this.meta.nivel >= SACERDOTE_DESDE;
-    this.abrioBruja = nivelAntes < BRUJA_DESDE && this.meta.nivel >= BRUJA_DESDE;
-    this.abrioElemento = nivelAntes < ELEMENTO_DESDE && this.meta.nivel >= ELEMENTO_DESDE;
+    this.premio = finishRun(this.meta, { oro: run.oro, cobrado: this.cobrado, ausente: !circleFiring(run), reventados: run.reventados, gano, nivel: run.nivel.nivel, porTipo: run.porTipo, muroCaido: run.muro.caido, jefe: run.nivel.jefe?.kind ?? null, segundos: run.t });
+    // Lo que se acaba de abrir: una tarjeta que pausa el juego hasta cerrarla.
+    const abrio: [Aviso, boolean][] = [
+      ['caballero', nivelAntes < CABALLERO_DESDE && this.meta.nivel >= CABALLERO_DESDE],
+      ['sacerdote', nivelAntes < SACERDOTE_DESDE && this.meta.nivel >= SACERDOTE_DESDE],
+      ['bruja', nivelAntes < BRUJA_DESDE && this.meta.nivel >= BRUJA_DESDE],
+      ['elemento', nivelAntes < ELEMENTO_DESDE && this.meta.nivel >= ELEMENTO_DESDE],
+      ['supervivencia', !supervivenciaAntes && survivalUnlocked(this.meta)],
+      ['pvp', !pvpAntes && pvpUnlocked(this.meta)],
+      ['ranking', !rankingAntes && rankingUnlocked(this.meta)],
+      ['misiones', !misionesAntes && missionsUnlocked(this.meta)],
+      ['inactivo', !antes && idleUnlocked(this.meta)],
+    ];
+    this.aviso = abrio.filter(([, si]) => si).map(([a]) => a);
+    // Y el que sigue: si ganaste, el más alto (o el mismo si no avanzas); si perdiste, uno menos.
+    const nivel = run.nivel.nivel;
+    nextLevel(this.meta, nivel, gano);
+    const b = run.nivel.jefe ? bossOf(run) : undefined;
+    this.transicion = {
+      gano,
+      nivel,
+      siguiente: this.meta.jugando,
+      premio: this.premio,
+      oro: run.oro,
+      jefe: run.nivel.jefe ? { kind: run.nivel.jefe.kind, queda: b ? Math.max(0, b.vida / run.nivel.jefe.vida) : 0 } : null,
+      falta: gano ? TRANSICION.gano : TRANSICION.perdio,
+    };
     if (!this.meta.vistos.includes('primera')) this.meta.vistos.push('primera');
-    this.fase = 'fin';
     this.audio.play(gano ? 'fin' : 'pierde');
     this.save();
     this.publish();
   }
 
-  /** Elige el nivel (de 1 al más alto abierto) y, si `jugar`, empieza la partida. */
-  playLevel(nivel: number, jugar = true): void {
-    chooseLevel(this.meta, nivel);
-    this.save();
-    this.publish();
-    if (jugar) this.play();
-  }
-
-  /** Modo pruebas: abre el siguiente nivel sin jugarlo. */
+  /** Modo pruebas: abre el siguiente nivel sin jugarlo (y lo empieza). */
   unlockNext(): void {
     this.meta.nivel++;
     this.meta.jugando = this.meta.nivel;
     this.save();
-    this.publish();
+    this.restartRun();
   }
 
-  /** A la pantalla principal (el campo con la guardia), con el árbol de mejoras abierto o no. */
-  home(mejorar = false): void {
-    const volvia = this.fase !== 'arbol';
-    this.fase = 'arbol';
-    this.mejorando = mejorar;
-    this.publish();
-    if (volvia) this.guard();
-  }
-
-  /** Abre el árbol de mejoras (desde el fin de una partida, a la pantalla principal con el árbol abierto). */
-  openTree(): void {
-    this.home(true);
-  }
-
-  /** Abre o cierra el árbol sobre la pantalla principal. */
+  /** Abre o cierra el árbol de mejoras encima del juego (mientras está abierto, el juego espera). */
   toggleTree(abierto = !this.mejorando): void {
     this.mejorando = abierto;
     this.publish();
-  }
-
-  /** La barra de abajo de la pantalla principal midió `px` de alto. */
-  setBottomInset(px: number): void {
-    this.abajo = Math.max(0, px);
   }
 
   buy(id: TalentId): boolean {
@@ -505,11 +507,8 @@ export class Juego {
     this.audio.play(ok ? 'compra' : 'error');
     if (ok) {
       this.save();
-      // La guardia toma lo comprado (si no andaba, empieza).
-      if (this.fase === 'arbol') {
-        if (this.run?.guardia) updateGuardRun(this.run, stats(this.meta), this.oroGuardia());
-        else this.guard();
-      }
+      // El nivel que se juega lo toma al momento.
+      this.applyToRun();
     }
     this.publish();
     return ok;
@@ -522,7 +521,7 @@ export class Juego {
    */
   quickBuy(id: TalentId): boolean {
     const run = this.run;
-    if (this.fase !== 'jugando' || !run || run.oleadas || run.guardia) return false;
+    if (this.fase !== 'jugando' || !run || run.oleadas) return false;
     if (!buyTalent(this.meta, id)) return false;
     applyStats(run, stats(this.meta));
     this.audio.play('compra');
@@ -551,7 +550,7 @@ export class Juego {
 
   private rapida(): Vista['rapida'] {
     const run = this.run;
-    if (this.fase !== 'jugando' || !run || run.oleadas || run.guardia) return null;
+    if (this.fase !== 'jugando' || !run || run.oleadas) return null;
     const botones = quickPicks(this.meta).map((p) => ({ ...p, nivel: levelOf(this.meta, p.id), costo: costOf(TALENT_BY_ID[p.id], levelOf(this.meta, p.id)) }));
     // La pista, la primera vez que algo te alcanza (y ya tocaste el campo: una pista a la vez).
     const pista = !this.meta.vistos.includes('rapida') && this.toco && botones.some((b) => b.costo <= this.meta.oro);
@@ -579,10 +578,9 @@ export class Juego {
     this.meta = createMeta();
     this.meta.ajustes = ajustes;
     this.save();
-    this.fase = 'arbol';
-    this.mejorando = false;
-    this.publish();
-    this.guard();
+    this.aviso = [];
+    this.paneles.clear();
+    this.restartLevel();
   }
 
   /** Cobra una misión (diaria o permanente) o el bono diario. Devuelve las gemas. */
@@ -602,6 +600,8 @@ export class Juego {
       return false;
     }
     this.siguiente = 'oleadas';
+    this.transicion = null;
+    this.mejorando = false;
     this.save();
     this.play();
     return true;
@@ -629,8 +629,7 @@ export class Juego {
     this.audio.play(!r ? 'error' : r.exito ? 'repara' : 'pierde');
     if (r) {
       this.save();
-      // Si la guardia anda, toma el equipo nuevo.
-      if (this.run?.guardia) updateGuardRun(this.run, stats(this.meta), this.oroGuardia());
+      this.applyToRun();
     }
     this.publish();
     return r;
@@ -746,23 +745,20 @@ export class Juego {
   simulatePlay(segundos: number): SimulatedPlay {
     const r = simulatePlay(this.meta, segundos);
     this.save();
-    this.publish();
-    // Con lo nuevo (nivel y tropas), la guardia vuelve a empezar.
-    if (this.fase === 'arbol') this.guard();
+    // Con lo nuevo (nivel y tropas), vuelve a empezar el nivel que toca.
+    this.restartRun();
     return r;
   }
 
   /** Modo pruebas: termina la partida ya. */
   endNow(): void {
-    if (this.run?.oleadas && this.fase === 'jugando') {
-      this.run.muro.caido = true;
-      this.step(0.0001);
-      return;
-    }
-    if (this.run && this.fase === 'jugando') {
-      this.run.stats = { ...this.run.stats, duracion: this.run.t };
-      this.step(0.0001);
-    }
+    const run = this.run;
+    if (!run || this.fase !== 'jugando') return;
+    // Entre niveles: el que sigue, ya.
+    if (this.transicion) this.transicion.falta = 0;
+    else if (run.oleadas) run.muro.caido = true;
+    else run.stats = { ...run.stats, duracion: run.t };
+    this.step(0.0001, true);
   }
 
   save(): void {
@@ -798,7 +794,7 @@ export class Juego {
       duracion: run?.stats.duracion ?? stats(this.meta).duracion,
       oroPartida: run?.oro ?? 0,
       reventados: run?.reventados ?? 0,
-      nivel: run && this.fase !== 'arbol' ? run.nivel.nivel : this.meta.jugando,
+      nivel: run ? run.nivel.nivel : this.meta.jugando,
       total: run?.nivel.total ?? 0,
       gano: run?.gano ?? false,
       premio: this.premio,
@@ -812,19 +808,9 @@ export class Juego {
             return { kind: run.nivel.jefe.kind, vida: b?.vida ?? 0, max: run.nivel.jefe.vida, aturdido: (run.jefe?.aturdido ?? 0) > 0, furia: run.jefe?.furia ?? false };
           })()
         : null,
-      nivelDeJefe: !!levelConfig(this.meta.jugando).jefe,
-      zona: run && this.fase !== 'arbol' ? run.nivel.zona : levelConfig(this.meta.jugando).zona,
+      zona: run ? run.nivel.zona : levelConfig(this.meta.jugando).zona,
 
       ritmoInactivo: idleUnlocked(this.meta) ? { porMinuto: idleGoldPerMinute(this.meta), horas: stats(this.meta).inactivo.horas } : null,
-      abrioInactivo: this.abrioInactivo && this.fase === 'fin',
-      abrioMisiones: this.abrioMisiones && this.fase === 'fin',
-      abrioRanking: this.abrioRanking && this.fase === 'fin',
-      abrioPvp: this.abrioPvp && this.fase === 'fin',
-      abrioSupervivencia: this.abrioSupervivencia && this.fase === 'fin',
-      abrioCaballero: this.abrioCaballero && this.fase === 'fin',
-      abrioSacerdote: this.abrioSacerdote && this.fase === 'fin',
-      abrioBruja: this.abrioBruja && this.fase === 'fin',
-      abrioElemento: this.abrioElemento && this.fase === 'fin',
       supervivencia: { abierto: survivalUnlocked(this.meta), entradas: this.meta.supervivencia.entradas, max: ENTRADAS_MAX, espera: msHastaEntrada(this.meta.supervivencia, Date.now()), record: this.meta.supervivencia.record },
       oleada: run?.oleadas && this.fase === 'jugando' ? (() => {
         const o = run.oleadas!;
@@ -833,9 +819,11 @@ export class Juego {
       })() : null,
       finOleadas: this.fase === 'fin' ? this.finOleadas : null,
       pvp: { abierto: pvpUnlocked(this.meta) },
-      guardia: run?.guardia && this.fase === 'arbol' ? { porMinuto: this.ritmoGuardia, tropas: this.hayTropas } : null,
-      mejorando: this.fase === 'arbol' && this.mejorando,
-      pistaGuardia: this.fase === 'arbol' && !this.meta.vistos.includes('toqueGuardia'),
+      mejorando: this.mejorando,
+      transicion: this.transicion ? { ...this.transicion } : null,
+      aviso: [...this.aviso],
+      avanzar: this.meta.avanzar,
+      pausa: this.pausado,
       ranking: { abierto: rankingUnlocked(this.meta), nombre: this.meta.nombre },
       misiones: { abiertas: missionsUnlocked(this.meta), listas: claimableCount(this.meta) },
       vivos: run?.enemies.length ?? 0,
@@ -844,6 +832,8 @@ export class Juego {
       meta: { ...this.meta, talentos: { ...this.meta.talentos }, ajustes: { ...this.meta.ajustes }, cuenta: { ...this.meta.cuenta }, misiones: { ...this.meta.misiones }, pvp: { ...this.meta.pvp }, equipo: { niveles: { ...this.meta.equipo.niveles }, suerte: { ...this.meta.equipo.suerte } }, supervivencia: { ...this.meta.supervivencia } },
       partida: this.partida,
       rapida: this.rapida(),
+      // Tu círculo descansa (no tocaste en un rato): la pista para que vuelvas.
+      descansa: !!run && this.fase === 'jugando' && !this.transicion && !circleFiring(run),
     });
   }
 }
