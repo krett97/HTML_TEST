@@ -23,7 +23,7 @@ import { computeStats } from '../src/core/stats';
 import { BONO_DIARIO, claimableCount, claimBonus, claimMission, dailyProgress, dayKey, DIARIAS, DIARIAS_POR_DIA, MISSION_BY_ID, msUntilReset, permanentProgress, rollDaily } from '../src/core/misiones';
 import { MISIONES_DESDE, PVP_DESDE, RANKING_DESDE } from '../src/core/datos';
 import { comprimirPoder, myArmy, PODER, rivalArmy } from '../src/core/pvp';
-import { buyShop, emptyPvp, endWeek, ESTANDARTE, fight, INTENTOS_MAX, leagueTable, LIGAS, loadPvp, msUntilWeekEnd, pointsFor, positionOf, powerOf, RECARGA_MS, refill, rivalsOf, shopCost, syncPvp, weekKey, winChance } from '../src/core/pvp';
+import { buyShop, COFRE_MINUTOS, emptyPvp, endWeek, ESTANDARTE, fight, INTENTOS_MAX, leagueTable, LIGAS, loadPvp, msUntilWeekEnd, pointsFor, positionOf, powerOf, RECARGA_MS, refill, rivalsOf, shopCost, syncPvp, weekKey, winChance } from '../src/core/pvp';
 import { formatDuration } from '../src/core/format';
 import { cleanName, MAX_NAME, rankingEntry, rankingUnlocked, readRow, sortRows } from '../src/core/ranking';
 
@@ -925,13 +925,15 @@ describe('PvP', () => {
     m.pvp.medallas = 100;
     expect(buyShop(m, 'intento', 0)).toBe(false);
     expect(buyShop(m, 'oro', 10)).toBe(true);
-    expect(m.oro).toBe(150);
+    // 5 minutos de lo que ganas jugando (como un anuncio), por 8 medallas.
+    expect(m.oro).toBe(10 * COFRE_MINUTOS);
+    expect(COFRE_MINUTOS).toBe(5);
     expect(buyShop(m, 'gemas', 0)).toBe(true);
     expect(m.gemas).toBe(5);
     const antes = shopCost(m.pvp, 'estandarte');
     expect(buyShop(m, 'estandarte', 0)).toBe(true);
     expect(shopCost(m.pvp, 'estandarte')).toBeGreaterThan(antes);
-    expect(m.pvp.medallas).toBe(100 - 5 - 25 - antes);
+    expect(m.pvp.medallas).toBe(100 - 8 - 25 - antes);
     m.pvp.intentos = 3;
     expect(buyShop(m, 'intento', 0)).toBe(true);
     expect(m.pvp.intentos).toBe(4);

@@ -643,7 +643,7 @@ estaba dicho:
 - **Fin de semana:** los **20 mejores suben**, los **20 peores bajan** (de Bronce no se baja; de Campeón
   no se sube). Se cierra sola al volver y se muestra una vez cómo te fue.
 - **Medallas y tienda:** 3 por pelea ganada, 1 por perdida, y al cerrar la semana 30 (top 20), 12 (en
-  medio) o 4 (últimos 20), ×1.5 por cada liga de más. En la tienda: **cofre de oro** (15 min de juego, 5),
+  medio) o 4 (últimos 20), ×1.5 por cada liga de más. En la tienda: **cofre de oro** (5 min de juego, como un anuncio, por 8; hasta 0.26.1 eran 15 min por 5 y daba demasiado oro),
   **pelea extra** (6), **5 gemas** (25) y **Estandarte de guerra** (+5 % de poder en el PvP por nivel,
   hasta 20; desde 15, ×1.3 cada nivel).
 

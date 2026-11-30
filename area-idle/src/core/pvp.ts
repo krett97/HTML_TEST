@@ -423,13 +423,17 @@ export function fight(m: PvpHost & { nombre?: string }, rivalId: string, ahora: 
 export type ShopId = 'oro' | 'gemas' | 'intento' | 'estandarte';
 export const ESTANDARTE = { max: 20, porNivel: 0.05, base: 15, crece: 1.3 };
 export const TIENDA: { id: ShopId; icono: string; costo: number }[] = [
-  { id: 'oro', icono: 'botin', costo: 5 },
+  { id: 'oro', icono: 'botin', costo: 8 },
   { id: 'intento', icono: 'pvp', costo: 6 },
   { id: 'gemas', icono: 'gema', costo: 25 },
   { id: 'estandarte', icono: 'estandarte', costo: ESTANDARTE.base },
 ];
-/** Cuánto oro da el cofre: 15 minutos de lo que ganas jugando. */
-export const COFRE_MINUTOS = 15;
+/**
+ * Cuánto oro da el cofre: 5 minutos de lo que ganas jugando, como un anuncio (hasta 0.26.1 eran 15 por 5
+ * medallas: unos 90 min de oro al día, demasiado; ahora 5 min por 8, unos 15–20 al día). Las medallas son
+ * sobre todo para el Estandarte y las gemas.
+ */
+export const COFRE_MINUTOS = 5;
 export const GEMAS_POR_BOLSA = 5;
 
 export function shopCost(p: PvpState, id: ShopId): number {
