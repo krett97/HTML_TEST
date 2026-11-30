@@ -315,7 +315,7 @@ pueda adelantar:
 - **Botón en la pantalla principal** (arriba a la izquierda del campo, desde el **nivel 3**): una pantallita
   con una moneda, "+45K" y cuántos quedan hoy. Brilla cuando está listo. Al verlo completo da **lo que ganas
   en 5 minutos jugando** (el mismo promedio de oro por minuto; al menos 25) y sale "+45K de oro".
-- **Uno cada 10 minutos** (mientras, dice "Otro en 09:59") y **6 al día** (el día cambia a medianoche); si
+- **Uno cada 3 minutos** (mientras, dice "Otro en 02:59"; hasta 0.26.2 eran 10) y **12 al día** (antes 6) (el día cambia a medianoche); si
   ya no quedan, el botón se esconde hasta mañana. Cerrarlo antes de tiempo no da nada ni gasta el turno.
 - **Al volver** ("Mientras no estabas"): **×2 con anuncio** al cobrar lo de la app cerrada (no cuenta para
   los 6 del día).

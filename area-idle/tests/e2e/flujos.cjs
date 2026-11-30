@@ -296,7 +296,7 @@ async function flow(name, browser, fn, opts) {
     check(despues - antes >= premio, `el anuncio no dio su oro (${antes} → ${despues}, premio ${premio})`);
     check(await page.getByTestId('anuncio-ganado').count(), 'no sale "+N de oro"');
     check(await page.getByTestId('anuncio-espera').count() && !(await page.getByTestId('anuncio-oro').isEnabled()), 'no empezó la espera para el siguiente');
-    check((await page.getByTestId('anuncio-oro').textContent()).includes(`${5} hoy`), 'no cuenta los que quedan hoy');
+    check((await page.getByTestId('anuncio-oro').textContent()).includes(`${11} hoy`), 'no cuenta los que quedan hoy (12 al día)');
     await page.ajustes();
     await page.getByTestId('anuncios-recargar').click();
     await page.mouse.click(4, 4);

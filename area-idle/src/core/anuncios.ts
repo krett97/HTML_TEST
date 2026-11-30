@@ -1,5 +1,5 @@
 // Oro por ver un anuncio (desde el nivel 3): un botón en la pantalla principal que da lo que ganas en
-// unos minutos jugando. Uno cada 10 min y como mucho 6 al día (el día cambia a medianoche, hora local).
+// unos minutos jugando. Uno cada 3 min y como mucho 12 al día (el día cambia a medianoche, hora local).
 // También, al volver, el oro de app cerrada se puede cobrar ×2 viendo un anuncio (no cuenta para el tope).
 import { AUTO_ANUNCIO } from './datos';
 import { activeGoldPerMinute } from './inactivo';
@@ -11,10 +11,10 @@ export const ANUNCIO = {
   desde: 3,
   /** Minutos de lo que ganas jugando que da cada anuncio. */
   minutos: 5,
-  /** Espera entre uno y otro. */
-  esperaMs: 10 * 60_000,
-  /** Cuántos al día. */
-  porDia: 6,
+  /** Espera entre uno y otro (desde 0.26.3, 3 min; antes 10). */
+  esperaMs: 3 * 60_000,
+  /** Cuántos al día (desde 0.26.3, 12; antes 6). Con tope, para que el oro no dependa de ver anuncios sin fin. */
+  porDia: 12,
   /** Lo menos que da (al principio, cuando aún se gana poco). */
   minimo: 25,
 } as const;

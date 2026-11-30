@@ -9,7 +9,7 @@ frena a los enemigos) el del **sacerdote** (desde el 31: luz sagrada y cura al c
 el 41: rayos de oscuridad que atraviesan). Desde el 45 puedes cambiar el **elemento de tu círculo** (cada
 cambio, viendo un anuncio). Con otro anuncio, **media hora de autoapuntado** rápido (desde el 3). Desde el 12, el arquero puede tirar **flechas de hielo** que frenan a los enemigos. En 0.24.0, **claridad**: menos enemigos a la vez (80 como mucho) que valen más, tu círculo pega más fuerte y hay **un solo arquero** que tira a varios y cuyas flechas rebotan (detalles en `docs/DISENO.md`, 5q). En 0.25.0, la **barra de mejora rápida**: durante el nivel, abajo, tres botones (Daño, un aliado nuevo y lo más barato) que se llenan con el oro de cada baja (que ahora paga al momento) y compran sin salir de la pelea (5r). En 0.26.0, **una sola pantalla**: los niveles se encadenan solos (si pierdes, bajas uno para juntar oro y luego vuelves a subir), con un letrero corto entre uno y otro; ya no hay pantalla principal ni guardia (5s).
 
-**Estado: prototipo 0.26.2.** Cinco zonas: **Campo verde** (niveles 1–10, slimes), **Campo de batalla**
+**Estado: prototipo 0.26.3.** Cinco zonas: **Campo verde** (niveles 1–10, slimes), **Campo de batalla**
 (11–20: goblins con lanzas, lobos, orcos y orcos arqueros, con espadas y tablas tiradas) y **Pradera
 amarilla** (21–30 y siguientes: arañas gigantes, esqueletos con espada y escudo, lobos negros y bandidos
 con dagas, entre cráneos y pedazos de armadura) y **Desierto** (31–40: escorpiones gigantes que se
@@ -19,7 +19,7 @@ Un **jefe cada 10 niveles**: el **Rey Slime** (naranja, con corona) en el 10, el
 una hoz en el hocico) en el 20, el **Esqueleto Mago** de fuego en el 30 y el **Líder de los bandidos** en
 el 40 y el **Dragón de acero** en el 50; después se repiten. En la primera zona, tres enemigos (slime verde;
 azul desde el nivel 4; **rojo con resortera** desde el 7, que le tira piedras a la muralla y, si la tumba,
-deja sin atacar al mago y a los arqueros), **oro mientras no juegas** desde el nivel 3 (5 %; y **oro por ver un anuncio**: 5 min de oro de juego, 6 al día, y ×2 al cobrar lo de la app cerrada), y desde el 11
+deja sin atacar al mago y a los arqueros), **oro mientras no juegas** desde el nivel 3 (5 %; y **oro por ver un anuncio**: 5 min de oro de juego, uno cada 3 min y 12 al día, y ×2 al cobrar lo de la app cerrada), y desde el 11
 **misiones diarias y permanentes** que dan **gemas moradas** para la cuarta sección del árbol,
 **Reliquias**, desde el 17 un **ranking** (compartido en la versión publicada en Claude) y desde el 19 una **arena PvP**
 sin conexión (ligas semanales de 100 con rivales simulados, intentos que se recargan y tienda de medallas;

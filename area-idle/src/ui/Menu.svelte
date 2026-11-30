@@ -54,7 +54,7 @@
 <div class="menu">
   <div class="anuncios">
     {#if anuncio.abierto && anuncio.quedan > 0}
-      <!-- Ver un anuncio para ganar oro: lo que ganas en unos minutos jugando. Uno cada 10 min, 6 al día. -->
+      <!-- Ver un anuncio para ganar oro: lo que ganas en unos minutos jugando. Uno cada 3 min, 12 al día. -->
       <button type="button" class="anuncio" class:espera={anuncio.espera > 0} disabled={anuncio.espera > 0 || anuncio.viendo} title={$t('anuncio.titulo')} onclick={verAnuncio} data-testid="anuncio-oro">
         <Icon name="anuncio" size={26} />
         <span class="anuncio-txt">
