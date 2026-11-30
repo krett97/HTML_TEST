@@ -1,7 +1,7 @@
 // Una partida: el campo, los enemigos que aparecen y pasean, tu círculo donde caen flechas, el mago
 // con sus explosiones de fuego cuadradas y los arqueros que tiran a un objetivo a la vez. Lógica pura: la escena
 // llama a stepRun cada cuadro (a través del controlador) y dibuja los eventos.
-import { AUTO_ANUNCIO, AUTOAPUNTAR, CIRCULO, CLARIDAD, CONTACTO, HIELO, damageMultiplier, effectiveness, ENEMIES, JEFE, JEFES, cargaNivel, levelConfig, ORDEN_JEFES, oroNivel, ataqueNivel, REBOTE, vidaNivel, LLEGADA, MAX_VIVOS, MAX_VIVOS_OLEADAS, PRIMERA_OLA, type BossDef, type DamageType, type EnemyKind, type LevelConfig, type ProjectileKind } from './datos';
+import { AUTO_ANUNCIO, AUTOAPUNTAR, CIRCULO, CLARIDAD, CONTACTO, HIELO, damageMultiplier, effectiveness, ENEMIES, JEFE, JEFES, cargaNivel, levelConfig, tiempoArranque, ORDEN_JEFES, oroNivel, ataqueNivel, REBOTE, vidaNivel, LLEGADA, MAX_VIVOS, MAX_VIVOS_OLEADAS, PRIMERA_OLA, type BossDef, type DamageType, type EnemyKind, type LevelConfig, type ProjectileKind } from './datos';
 import { between, createRng, type Rng } from './rng';
 import type { Stats } from './stats';
 
@@ -253,10 +253,16 @@ export const jefesOla = (ola: number): number => (ola % 5 === 0 ? 1 + Math.floor
 /** Runas por aguantar la oleada: 1, y 2 por cada jefe. */
 export const runasOla = (ola: number): number => 1 + 2 * jefesOla(ola);
 
+/** Las estadísticas en un nivel: los de jefe dan más tiempo, y los del arranque suave también. */
+function statsNivel(base: Stats, nivel: number): Stats {
+  const extra = (levelConfig(nivel).jefe ? JEFE.extra : 0) + tiempoArranque(nivel);
+  return extra ? { ...base, duracion: base.duracion + extra } : base;
+}
+
 export function createRun(base: Stats, h: number, nivel = 1, seed = Date.now(), arriba = MARGIN): Run {
   const alto = Math.max(240, h);
   // En los niveles de jefe hay más tiempo.
-  const stats = levelConfig(nivel).jefe ? { ...base, duracion: base.duracion + JEFE.extra } : base;
+  const stats = statsNivel(base, nivel);
   return {
     stats,
     arriba: Math.min(alto / 3, Math.max(MARGIN, arriba)),
@@ -395,7 +401,7 @@ export function slowFactor(run: Run, e: Enemy): number {
  */
 export function applyStats(run: Run, base: Stats): void {
   const antes = run.muro.max;
-  run.stats = run.oleadas ? { ...base, duracion: Infinity } : run.nivel.jefe ? { ...base, duracion: base.duracion + JEFE.extra } : base;
+  run.stats = run.oleadas ? { ...base, duracion: Infinity } : statsNivel(base, run.nivel.nivel);
   run.muro.max = run.stats.muro.vida;
   if (!run.muro.caido) run.muro.vida = Math.min(run.muro.max, run.muro.vida + Math.max(0, run.muro.max - antes));
   while (run.arcos.length < run.stats.arqueros.cantidad) run.arcos.push(0.3 + run.arcos.length * 0.2);

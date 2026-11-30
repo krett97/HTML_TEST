@@ -660,5 +660,19 @@
     "mas": "Más",
     "avanzar": "Avanzar al ganar",
     "cerrada": "con la app cerrada"
+  },
+  "diario": {
+    "titulo": "Diario de pruebas",
+    "pregunta": "¿Cómo te está pareciendo el juego?",
+    "escribir": "Escribir algo",
+    "enviar": "Listo",
+    "ahoraNo": "Ahora no",
+    "notaPlaceholder": "¿Qué notaste? (ej.: nivel 14, no entendí…)",
+    "resumen": "{min} min · {niveles} niveles ({perdidos} perdidos) · {compras} compras ({barra} en la barra) · 😀 {a} 😐 {b} 🙁 {c} · {notas} notas",
+    "anotar": "Anotar",
+    "copiar": "Copiar diario",
+    "copiado": "¡Copiado!",
+    "borrar": "Borrar diario",
+    "explica": "Pégalo en el chat para que lo analice (si no se copió solo, toca el cuadro y copia)."
   }
 }

@@ -5,6 +5,7 @@
   import { t } from '../i18n';
   import { useJuego } from './context';
   import Icon from './Icon.svelte';
+  import Animo from './Animo.svelte';
   import Aviso from './Aviso.svelte';
   import Menu from './Menu.svelte';
   import Rapida from './Rapida.svelte';
@@ -110,6 +111,7 @@
 <Transicion />
 <Rapida />
 <Aviso />
+{#if __PRUEBAS__}<Animo />{/if}
 
 
 <style>

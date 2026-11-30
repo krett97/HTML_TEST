@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { playAndShop, playRun, quickBuy, simulatePlay } from '../src/core/bot';
 import { quickPicks, RAPIDA } from '../src/core/rapida';
+import { anotar, DIARIO, emptyDiario, jugar as jugarDiario, loadDiario, respondio, resumenDiario } from '../src/core/diario';
 import { applyStats, circleFiring, goldFactor } from '../src/core/run';
 import { activeGoldPerMinute, idleGoldPerMinute, idleReward, idleUnlocked } from '../src/core/inactivo';
 import { isBossLevel, JEFE, JEFES, bossFor, zoneOf, DESDE, INACTIVO, ROJO_DESDE, AZUL_DESDE, DAMAGE_TYPES, damageMultiplier, ENEMIES, levelConfig, PRIMERA_OLA, SECCIONES, TALENT_BY_ID, TALENTS } from '../src/core/datos';
@@ -18,7 +19,7 @@ import { CURVA, ORO_TALENTOS } from '../src/core/datos';
 import { ALLY_ROW, archerSpots, bossOf, createRun, DAMAGE_TYPE_OF, FIELD_W, moveCursor, startRun, stepRun, type Run, type RunEvent } from '../src/core/run';
 import { KNIGHT_R, priestSpot, slowFactor, witchSpot } from '../src/core/run';
 import { BASE, BRUJA_DESDE, CABALLERO_DESDE, ELEMENTO_DESDE, HIELO, SACERDOTE_DESDE } from '../src/core/datos';
-import { ataqueNivel, cargaNivel, CIRCULO, CLARIDAD, MAX_VIVOS, oroNivel, REBOTE, totalNivel, vidaNivel } from '../src/core/datos';
+import { ataqueNivel, cargaNivel, CIRCULO, tiempoArranque, CLARIDAD, MAX_VIVOS, oroNivel, REBOTE, totalNivel, vidaNivel } from '../src/core/datos';
 import { computeStats } from '../src/core/stats';
 import { BONO_DIARIO, claimableCount, claimBonus, claimMission, dailyProgress, dayKey, DIARIAS, DIARIAS_POR_DIA, MISSION_BY_ID, msUntilReset, permanentProgress, rollDaily } from '../src/core/misiones';
 import { MISIONES_DESDE, PVP_DESDE, RANKING_DESDE } from '../src/core/datos';
@@ -100,7 +101,7 @@ describe('partida', () => {
     const events = stepRun(run, 0.4);
     const kill = events.find((e) => e.type === 'kill');
     expect(kill).toBeDefined();
-    expect(run.oro).toBeCloseTo(ENEMIES.verde.oro * (1 + 2 * ORO_TALENTOS.oro));
+    expect(run.oro).toBeCloseTo(ENEMIES.verde.oro * run.nivel.oro * (1 + 2 * ORO_TALENTOS.oro));
     expect(run.reventados).toBe(1);
     expect(run.enemies).toHaveLength(0);
   });
@@ -118,13 +119,14 @@ describe('partida', () => {
   });
   it('cada nivel trae su cantidad fija de slimes: una parte al empezar y el resto después', () => {
     const run = createRun(computeStats({}), 560, 1, 3);
-    expect(run.nivel.total).toBe(15);
+    const total = totalNivel(1);
+    expect(run.nivel.total).toBe(total);
     startRun(run);
-    expect(run.enemies).toHaveLength(Math.ceil(15 * PRIMERA_OLA));
+    expect(run.enemies).toHaveLength(Math.ceil(total * PRIMERA_OLA));
     run.cursor = { x: -999, y: -999 };
     for (let i = 0; i < 150; i++) stepRun(run, 0.1);
-    expect(run.salieron).toBe(15);
-    expect(run.enemies).toHaveLength(15);
+    expect(run.salieron).toBe(total);
+    expect(run.enemies).toHaveLength(total);
     // Nadie se mete en la fila de abajo, donde están el mago y los arqueros, ni bajo lo de arriba.
     const conArriba = createRun(computeStats({}), 560, 1, 3, 80);
     startRun(conArriba);
@@ -139,7 +141,8 @@ describe('partida', () => {
     for (let i = 0; i < 500 && !end; i++) end = stepRun(run, 0.1).find((e) => e.type === 'end');
     expect(end).toEqual({ type: 'end', gano: false });
     expect(run.gano).toBe(false);
-    expect(run.t).toBeCloseTo(20);
+    // 20 s, y 10 de más por el arranque suave.
+    expect(run.t).toBeCloseTo(20 + tiempoArranque(1));
     expect(stepRun(run, 1)).toEqual([]);
   });
   it('el mago revienta un cuadrado donde hay alguien', () => {
@@ -206,7 +209,8 @@ describe('niveles', () => {
     const [uno, dos, diez] = [levelConfig(1), levelConfig(2), levelConfig(10)];
     expect(dos.total).toBeGreaterThan(uno.total);
     expect(diez.vida).toBeGreaterThan(dos.vida);
-    expect(diez.oro).toBeGreaterThan(uno.oro);
+    // El oro del nivel (en el arranque suave cada slime paga más porque salen menos).
+    expect(diez.oro * diez.total).toBeGreaterThan(uno.oro * uno.total);
     expect(diez.premio).toBeGreaterThan(uno.premio);
     expect(levelConfig(AZUL_DESDE - 1).azules).toBe(0);
     expect(levelConfig(AZUL_DESDE).azules).toBeGreaterThan(0);
@@ -1403,7 +1407,7 @@ describe('Supervivencia: oleadas que dan Runas', () => {
     for (const e of run.enemies) if (antes.has(e.id)) expect(e.y).toBeGreaterThan(antes.get(e.id)!);
     for (let i = 0; i < 8000 && !run.terminada; i++) ev.push(...stepRun(run, 0.05));
     expect(ev.some((e) => e.type === 'sling' && e.tipo === 'golpe')).toBe(true);
-    expect(ev.filter((e) => e.type === 'wallHit').every((e) => e.danio >= OLEADAS.golpe * levelConfig(1).ataque - 1e-9)).toBe(true);
+    expect(ev.filter((e) => e.type === 'wallHit').every((e) => e.danio >= OLEADAS.golpe * ataqueNivel(1) - 1e-9)).toBe(true);
     expect(run.muro.caido).toBe(true);
     expect(run.terminada).toBe(true);
     expect(ev.at(-1)).toEqual({ type: 'end', gano: false });
@@ -1969,5 +1973,46 @@ describe('sin "Atraer slimes" (0.26.1)', () => {
     expect((viejo.talentos as Record<string, number>).slimes).toBeUndefined();
     expect(loadMeta(JSON.parse(JSON.stringify(viejo))).oro).toBe(140);
     expect(computeStats({}).ritmo).toBe(1);
+  });
+});
+
+describe('diario de pruebas (0.26.4)', () => {
+  it('anota, pregunta cada 10 min de juego, resume y aguanta datos dañados', () => {
+    const d = emptyDiario();
+    anotar(d, { t: 1, tipo: 'sesion', nivel: 1 });
+    anotar(d, { t: 2, tipo: 'nivel', nivel: 1, gano: false, segundos: 20, oro: 10, premio: 0 });
+    anotar(d, { t: 3, tipo: 'compra', id: 'danio', a: 1, via: 'barra' });
+    anotar(d, { t: 4, tipo: 'compra', id: 'radio', a: 1, via: 'arbol' });
+    expect(jugarDiario(d, 9 * 60)).toBe(false);
+    expect(jugarDiario(d, 60)).toBe(true);
+    respondio(d);
+    expect(jugarDiario(d, 60)).toBe(false);
+    anotar(d, { t: 5, tipo: 'animo', valor: 3, nivel: 2, jugadoMin: 10 });
+    expect(resumenDiario(d)).toMatchObject({ sesiones: 1, minutos: 11, niveles: 1, perdidos: 1, compras: 2, barra: 1, animos: { 1: 0, 2: 0, 3: 1 } });
+    for (let i = 0; i < DIARIO.max + 10; i++) anotar(d, { t: i, tipo: 'nota', texto: 'x', nivel: 1 });
+    expect(d.entradas).toHaveLength(DIARIO.max);
+    const otro = loadDiario({ entradas: [{ t: 1, tipo: 'nota', texto: 'hola', nivel: 2 }, null, { tipo: 3 }], jugadoMin: 7, preguntadoMin: 99 });
+    expect(otro.entradas).toHaveLength(1);
+    expect(otro.preguntadoMin).toBe(7);
+    expect(loadDiario('basura')).toEqual(emptyDiario());
+  });
+});
+
+describe('arranque suave (0.26.4)', () => {
+  it('los primeros niveles traen menos enemigos (con su vida de siempre) y más tiempo; el oro del nivel no cambia', () => {
+    expect(totalNivel(1)).toBe(9);
+    expect(totalNivel(5)).toBe(cargaNivel(5));
+    expect(tiempoArranque(1)).toBe(10);
+    expect(tiempoArranque(6)).toBe(0);
+    for (const n of [1, 2, 3, 4]) {
+      const c = levelConfig(n);
+      expect(c.total).toBeLessThan(cargaNivel(n));
+      expect(c.vida).toBeCloseTo(vidaNivel(n) * CLARIDAD.vida);
+      expect(c.total * c.oro).toBeCloseTo(cargaNivel(n) * oroNivel(n));
+    }
+    const run = createRun(computeStats({}), 600, 1, 2);
+    expect(run.stats.duracion).toBe(computeStats({}).duracion + 10);
+    applyStats(run, computeStats({ tiempo: 1 }));
+    expect(run.stats.duracion).toBe(computeStats({ tiempo: 1 }).duracion + 10);
   });
 });

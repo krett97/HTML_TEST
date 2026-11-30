@@ -10,6 +10,29 @@
   const view = juego.view;
   let confirmar = $state(false);
   let resumen = $state('');
+  // Diario de pruebas: una nota, y el diario para copiar.
+  let nota = $state('');
+  let anotado = $state(false);
+  let exportado = $state('');
+  let copiado = $state(false);
+  function anotar() {
+    if (juego.addNote(nota)) {
+      nota = '';
+      anotado = true;
+      setTimeout(() => (anotado = false), 1500);
+    }
+  }
+  async function copiar() {
+    exportado = juego.exportDiario();
+    try {
+      await navigator.clipboard.writeText(exportado);
+      copiado = true;
+      setTimeout(() => (copiado = false), 2000);
+    } catch {
+      // Sin permiso para el portapapeles: queda en el cuadro para copiarlo a mano.
+    }
+  }
+  const dr = $derived($view.diario?.resumen);
 
   function jugar(min: number) {
     const r = juego.simulatePlay(min * 60);
@@ -75,6 +98,21 @@
     </div>
     {#if resumen}
       <p class="resumen" data-testid="resultado-simulado">{resumen}</p>
+    {/if}
+    {#if dr}
+      <!-- Diario de pruebas: tus partidas como datos (copiarlo y pegarlo en el chat para analizarlo). -->
+      <h3>📓 {$t('diario.titulo')}</h3>
+      <p class="resumen" data-testid="diario-resumen">{$t('diario.resumen', { min: dr.minutos, niveles: dr.niveles, perdidos: dr.perdidos, compras: dr.compras, barra: dr.barra, a: dr.animos[3], b: dr.animos[2], c: dr.animos[1], notas: dr.notas })}</p>
+      <textarea class="nota" bind:value={nota} rows="2" maxlength="500" placeholder={$t('diario.notaPlaceholder')} data-testid="diario-nota"></textarea>
+      <div class="botones">
+        <button type="button" class="btn" onclick={anotar} disabled={!nota.trim()} data-testid="diario-anotar">{anotado ? '✓' : $t('diario.anotar')}</button>
+        <button type="button" class="btn btn--accent" onclick={copiar} data-testid="diario-copiar">{copiado ? $t('diario.copiado') : $t('diario.copiar')}</button>
+        <button type="button" class="btn" onclick={() => juego.clearDiario()} data-testid="diario-borrar">{$t('diario.borrar')}</button>
+      </div>
+      {#if exportado}
+        <p class="resumen">{$t('diario.explica')}</p>
+        <textarea class="nota" readonly rows="4" value={exportado} onfocus={(e) => e.currentTarget.select()} data-testid="diario-json"></textarea>
+      {/if}
     {/if}
   {/if}
   <p class="version">{$t('ajustes.version', { v: __APP_VERSION__ })}</p>
@@ -151,6 +189,14 @@
     border: 2px solid var(--line);
     border-radius: 12px;
     background: #e8f6dd;
+    font-size: 13px;
+  }
+  .nota {
+    width: 100%;
+    border: 2px solid var(--line);
+    border-radius: 10px;
+    padding: 6px;
+    font: inherit;
     font-size: 13px;
   }
   .version {

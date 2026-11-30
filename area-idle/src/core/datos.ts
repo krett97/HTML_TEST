@@ -327,7 +327,16 @@ export const CIRCULO = { mult: 2, decena: 2.5, cadencia: 0.97, reposo: 30, ausen
 /** La "carga" de un nivel: cuántos enemigos traía antes de 0.24.0 (de ahí salen la vida del jefe y el premio). */
 export const cargaNivel = (n: number): number => 15 + 8 * (n - 1);
 /** Cuántos enemigos salen de verdad en el nivel. */
-export const totalNivel = (n: number): number => (n <= CLARIDAD.desde ? cargaNivel(n) : cargaNivel(CLARIDAD.desde) + CLARIDAD.porNivel * (n - CLARIDAD.desde));
+/**
+ * Arranque suave (desde 0.26.4): los primeros niveles traen menos enemigos (`cantidad` de los de siempre) y
+ * más tiempo (`tiempo` s de más), para que alguien que recién empieza y toca de vez en cuando gane el nivel
+ * 1 (antes, tocando cada 2.5 s, no lo ganaba nunca). Cada slime paga más, así el oro del nivel no cambia.
+ */
+export const ARRANQUE = { cantidad: [0.6, 0.65, 0.75, 0.9], tiempo: [10, 10, 8, 5, 2] } as const;
+/** Los segundos de más del arranque suave en el nivel `n`. */
+export const tiempoArranque = (n: number): number => ARRANQUE.tiempo[n - 1] ?? 0;
+export const totalNivel = (n: number): number =>
+  n <= ARRANQUE.cantidad.length ? Math.round(cargaNivel(n) * ARRANQUE.cantidad[n - 1]!) : n <= CLARIDAD.desde ? cargaNivel(n) : cargaNivel(CLARIDAD.desde) + CLARIDAD.porNivel * (n - CLARIDAD.desde);
 
 /** Quiénes salen en un nivel: los de su zona, cada uno con su parte (el más común se queda con el resto). */
 function mixFor(n: number): [EnemyKind, number][] {
@@ -392,11 +401,13 @@ export function levelConfig(nivel: number): LevelConfig {
   // Cada enemigo trae la vida y el oro de los que ya no salen (ver CLARIDAD). En los de jefe solo salen el
   // jefe y su escolta, que son como siempre.
   const junta = isBossLevel(n) ? 1 : cargaNivel(n) / totalNivel(n);
+  // En el arranque suave los que salen no traen la vida de los que faltan (es más fácil a propósito).
+  const juntaVida = n <= ARRANQUE.cantidad.length ? 1 : junta;
   return {
     nivel: n,
     zona: zoneOf(n),
     total: totalNivel(n),
-    vida: vidaNivel(n) * junta * CLARIDAD.vida,
+    vida: vidaNivel(n) * juntaVida * CLARIDAD.vida,
     oro: oroNivel(n) * junta,
     mezcla,
     azules: parte('azul'),

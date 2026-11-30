@@ -162,7 +162,7 @@ async function flow(name, browser, fn, opts) {
     await page.waitForTimeout(300);
     const danio = await page.evaluate(() => window.juego.run.stats.danio);
     check(danio === 6, `la partida no usa el daño comprado (${danio}; 3 × 2 de tu círculo)`);
-    check((await page.getByTestId('reloj').textContent()).includes('00:2'), 'el reloj no arrancó en 20 s');
+    check((await page.getByTestId('reloj').textContent()).includes('00:3'), 'el reloj no arrancó en 30 s (20 y 10 de más por el arranque suave)');
 
   });
 
@@ -1057,9 +1057,34 @@ async function flow(name, browser, fn, opts) {
     }, { viewport: { width: w, height: h } });
   }
 
+  await flow('diario de pruebas: pregunta cómo te sientes cada 10 min, anota compras y niveles, notas y copiar', browser, async (page) => {
+    // A los 10 min de juego (aquí, adelantados) sale la pregunta; no pausa el juego.
+    await page.evaluate(() => { window.juego.diario.jugadoMin = 9.99; });
+    await page.getByTestId('animo').waitFor({ timeout: 5000 });
+    check(!(await page.evaluate(() => window.juego.pausado)), 'la pregunta pausa el juego');
+    await page.getByTestId('animo-3').click();
+    check(!(await page.getByTestId('animo').count()), 'la pregunta no se fue al contestar');
+    await page.terminar();
+    await page.waitForTimeout(200);
+    await page.ajustes();
+    const resumen = await page.getByTestId('diario-resumen').textContent();
+    check(resumen.includes('😀 1') && /1 niveles? \(1 perdido/.test(resumen), `el resumen no cuenta el ánimo o el nivel: ${resumen}`);
+    await page.getByTestId('diario-nota').fill('nivel 1: no entendí la barra');
+    await page.getByTestId('diario-anotar').click();
+    await page.getByTestId('diario-copiar').click();
+    const json = await page.getByTestId('diario-json').inputValue();
+    const d = JSON.parse(json);
+    check(d.entradas.some((e) => e.tipo === 'nota' && e.texto.includes('no entendí')) && d.entradas.some((e) => e.tipo === 'animo' && e.valor === 3) && d.entradas.some((e) => e.tipo === 'nivel'), 'el diario copiado no trae la nota, el ánimo o el nivel');
+    // Se guarda: al recargar sigue ahí.
+    await page.reload();
+    await page.waitForTimeout(1200);
+    check((await page.evaluate(() => window.juego.diario.entradas.filter((e) => e.tipo === 'nota').length)) === 1, 'el diario no se guardó');
+  });
+
   await flow('versión para compartir: sin botones de pruebas', browser, async (page) => {
     check(await page.getByTestId('reloj').count(), 'el archivo no arrancó');
     check(!(await page.getByTestId('terminar').count()), 'trae un botón de terminar el nivel');
+    check(!(await page.evaluate(() => !!window.juego?.diario)), 'la versión para compartir trae el diario de pruebas');
   }, { url: 'file://' + path.resolve(__dirname, '../../dist-archivo/campo-de-slimes.html') });
 
   await browser.close();

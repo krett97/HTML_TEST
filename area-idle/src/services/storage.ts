@@ -27,3 +27,23 @@ export function clearRaw(): void {
     // Nada que borrar.
   }
 }
+
+// El diario de pruebas va aparte de la partida (solo en la versión de prueba).
+const KEY_DIARIO = 'area-idle:diario';
+
+export function loadDiarioRaw(): unknown {
+  try {
+    const text = localStorage.getItem(KEY_DIARIO);
+    return text ? JSON.parse(text) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveDiarioRaw(data: unknown): void {
+  try {
+    localStorage.setItem(KEY_DIARIO, JSON.stringify(data));
+  } catch {
+    // Sin lugar: el diario sigue en memoria.
+  }
+}

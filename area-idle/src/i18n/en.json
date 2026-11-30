@@ -660,5 +660,19 @@
     "mas": "More",
     "avanzar": "Advance on win",
     "cerrada": "with the app closed"
+  },
+  "diario": {
+    "titulo": "Test diary",
+    "pregunta": "How is the game feeling?",
+    "escribir": "Write something",
+    "enviar": "Done",
+    "ahoraNo": "Not now",
+    "notaPlaceholder": "What did you notice? (e.g.: level 14, I didn't get…)",
+    "resumen": "{min} min · {niveles} levels ({perdidos} lost) · {compras} buys ({barra} from the bar) · 😀 {a} 😐 {b} 🙁 {c} · {notas} notes",
+    "anotar": "Note it",
+    "copiar": "Copy diary",
+    "copiado": "Copied!",
+    "borrar": "Clear diary",
+    "explica": "Paste it in the chat to analyze it (if it didn't copy, tap the box and copy)."
   }
 }

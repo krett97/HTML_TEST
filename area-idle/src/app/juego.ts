@@ -16,7 +16,8 @@ import { locale, detectLocale } from '../i18n';
 import type { AudioEngine, SoundId } from '../services/audio';
 import { buyShop, endWeek, fight, INTENTOS_MAX, pvpUnlocked, syncPvp, type FightResult, type ShopId } from '../core/pvp';
 import { activeGoldPerMinute } from '../core/inactivo';
-import { clearRaw, loadRaw, saveRaw } from '../services/storage';
+import { clearRaw, loadDiarioRaw, loadRaw, saveDiarioRaw, saveRaw } from '../services/storage';
+import { anotar, emptyDiario, jugar as jugarDiario, loadDiario, respondio, resumenDiario, type Animo, type Diario } from '../core/diario';
 import { RankingService } from '../services/ranking';
 import { cleanName, rankingEntry, rankingUnlocked } from '../core/ranking';
 import { adStatus, autoBoostLeft, canWatchAd, claimAdGold, claimAutoBoost, ANUNCIO, type EstadoAnuncio } from '../core/anuncios';
@@ -107,6 +108,8 @@ export interface Vista {
   rapida: { botones: BotonRapido[]; pista: boolean } | null;
   /** Tu círculo descansa porque no tocas hace rato (sale una pista para tocar). */
   descansa: boolean;
+  /** Diario de pruebas (solo en la versión de prueba): si toca preguntar cómo te sientes, y el resumen. */
+  diario: { pregunta: boolean; resumen: ReturnType<typeof resumenDiario> } | null;
 }
 
 export interface BotonRapido {
@@ -149,6 +152,10 @@ export class Juego {
   private cobrado = 0;
   /** Segundos de juego sin tocar el campo (pasa de un nivel al siguiente: si te fuiste, tu círculo sigue descansando). */
   private sinTocar = 0;
+  /** Diario de pruebas (solo en la versión de prueba). */
+  private diario: Diario | null = __PRUEBAS__ ? loadDiario(loadDiarioRaw()) : null;
+  private preguntaAnimo = false;
+  private diarioGuardado = 0;
   private buyListeners: ((id: TalentId) => void)[] = [];
   private ultimaVista = 0;
 
@@ -160,14 +167,64 @@ export class Juego {
     this.pendiente = idleReward(this.meta, Date.now());
     this.audio.enabled = this.meta.ajustes.sonido;
     locale.set(this.meta.ajustes.idioma ?? detectLocale());
+    this.anotar({ t: Date.now(), tipo: 'sesion', nivel: this.meta.nivel }, true);
     this.save();
     this.publish();
+  }
+
+  /** Diario de pruebas: anota (y guarda si se pide, o cada medio minuto). */
+  private anotar(e: Parameters<typeof anotar>[1] | null, guardar = false): void {
+    if (!this.diario) return;
+    if (e) anotar(this.diario, e);
+    const now = Date.now();
+    if (guardar || now - this.diarioGuardado > 30_000) {
+      this.diarioGuardado = now;
+      saveDiarioRaw(this.diario);
+    }
+  }
+
+  /** Cómo te sientes con el juego (😀 3, 😐 2, 🙁 1), con una frase si quieres; o "ahora no" (sin valor). */
+  answerMood(valor: Animo | null, texto = ''): void {
+    if (!this.diario) return;
+    if (valor) this.anotar({ t: Date.now(), tipo: 'animo', valor, ...(texto.trim() ? { texto: texto.trim().slice(0, 300) } : {}), nivel: this.meta.nivel, jugadoMin: Math.round(this.diario.jugadoMin) }, true);
+    respondio(this.diario);
+    this.preguntaAnimo = false;
+    this.publish();
+  }
+
+  /** Una nota libre en el diario (desde Ajustes). */
+  addNote(texto: string): boolean {
+    const limpio = texto.trim().slice(0, 500);
+    if (!this.diario || !limpio) return false;
+    this.anotar({ t: Date.now(), tipo: 'nota', texto: limpio, nivel: this.meta.nivel }, true);
+    this.publish();
+    return true;
+  }
+
+  /** El diario completo, para copiarlo y pasarlo. */
+  exportDiario(): string {
+    return this.diario ? JSON.stringify({ version: __APP_VERSION__, exportado: new Date().toISOString(), resumen: resumenDiario(this.diario), ...this.diario }) : '';
+  }
+
+  clearDiario(): void {
+    if (!this.diario) return;
+    this.diario = emptyDiario();
+    this.anotar(null, true);
+    this.publish();
+  }
+
+  /** Muestra un anuncio y lo anota en el diario. */
+  private async verAnuncio(que: 'oro' | 'doble' | 'elemento' | 'auto') {
+    const r = await this.ads.showRewarded(que);
+    this.anotar({ t: Date.now(), tipo: 'anuncio', que, visto: r.rewarded }, true);
+    return r;
   }
 
   /** La app vuelve del segundo plano: lo juntado mientras tanto (si fue más de un minuto). */
   resume(): void {
     const r = idleReward(this.meta, Date.now());
     if (r) this.pendiente = { segundos: (this.pendiente?.segundos ?? 0) + r.segundos, oro: (this.pendiente?.oro ?? 0) + r.oro, tope: r.tope };
+    if (r) this.anotar({ t: Date.now(), tipo: 'sesion', nivel: this.meta.nivel, vuelve: true }, true);
     this.save();
     this.publish();
   }
@@ -180,7 +237,7 @@ export class Juego {
     if (this.viendoAnuncio || !canWatchAd(this.meta, Date.now()) || !this.ads.isReady('oro')) return 0;
     this.viendoAnuncio = true;
     this.publish();
-    const r = await this.ads.showRewarded('oro');
+    const r = await this.verAnuncio('oro');
     this.viendoAnuncio = false;
     const oro = r.rewarded ? claimAdGold(this.meta, Date.now()) : 0;
     if (oro > 0) {
@@ -199,7 +256,7 @@ export class Juego {
     if (this.viendoAnuncio || this.meta.nivel < ELEMENTO_DESDE || this.meta.elemento === tipo || !this.ads.isReady('elemento')) return false;
     this.viendoAnuncio = true;
     this.publish();
-    const r = await this.ads.showRewarded('elemento');
+    const r = await this.verAnuncio('elemento');
     this.viendoAnuncio = false;
     if (r.rewarded) {
       this.meta.elemento = tipo;
@@ -216,7 +273,7 @@ export class Juego {
     if (this.viendoAnuncio || this.meta.nivel < ANUNCIO.desde || !this.ads.isReady('auto')) return false;
     this.viendoAnuncio = true;
     this.publish();
-    const r = await this.ads.showRewarded('auto');
+    const r = await this.verAnuncio('auto');
     this.viendoAnuncio = false;
     const ok = r.rewarded && claimAutoBoost(this.meta, Date.now());
     if (ok) {
@@ -241,7 +298,7 @@ export class Juego {
     if (this.viendoAnuncio || !this.pendiente || !this.ads.isReady('doble')) return 0;
     this.viendoAnuncio = true;
     this.publish();
-    const r = await this.ads.showRewarded('doble');
+    const r = await this.verAnuncio('doble');
     this.viendoAnuncio = false;
     if (!r.rewarded || !this.pendiente) {
       this.publish();
@@ -380,6 +437,7 @@ export class Juego {
     }
     if (run.terminada) return [];
     this.sinTocar += dt;
+    if (this.diario && !this.preguntaAnimo && jugarDiario(this.diario, dt)) this.preguntaAnimo = true;
     const events = stepRun(run, dt);
     // En un nivel, el oro de cada baja va a tu bolsa al momento (así la barra de mejora rápida se enciende
     // a mitad de la pelea); la Supervivencia paga al final.
@@ -469,6 +527,7 @@ export class Juego {
       ['inactivo', !antes && idleUnlocked(this.meta)],
     ];
     this.aviso = abrio.filter(([, si]) => si).map(([a]) => a);
+    for (const a of this.aviso) this.anotar({ t: Date.now(), tipo: 'abre', que: a, nivel: this.meta.nivel });
     // Y el que sigue: si ganaste, el más alto (o el mismo si no avanzas); si perdiste, uno menos.
     const nivel = run.nivel.nivel;
     nextLevel(this.meta, nivel, gano);
@@ -483,6 +542,7 @@ export class Juego {
       falta: gano ? TRANSICION.gano : TRANSICION.perdio,
     };
     if (!this.meta.vistos.includes('primera')) this.meta.vistos.push('primera');
+    this.anotar({ t: Date.now(), tipo: 'nivel', nivel, gano, segundos: Math.round(run.t), oro: Math.round(run.oro), premio: this.premio });
     this.audio.play(gano ? 'fin' : 'pierde');
     this.save();
     this.publish();
@@ -507,6 +567,7 @@ export class Juego {
     this.audio.play(ok ? 'compra' : 'error');
     if (ok) {
       this.save();
+      this.anotar({ t: Date.now(), tipo: 'compra', id, a: levelOf(this.meta, id), via: 'arbol' });
       // El nivel que se juega lo toma al momento.
       this.applyToRun();
     }
@@ -525,6 +586,7 @@ export class Juego {
     if (!buyTalent(this.meta, id)) return false;
     applyStats(run, stats(this.meta));
     this.audio.play('compra');
+    this.anotar({ t: Date.now(), tipo: 'compra', id, a: levelOf(this.meta, id), via: 'barra' });
     if (!this.meta.vistos.includes('rapida')) this.meta.vistos.push('rapida');
     this.save();
     for (const fn of this.buyListeners) fn(id);
@@ -834,6 +896,7 @@ export class Juego {
       rapida: this.rapida(),
       // Tu círculo descansa (no tocaste en un rato): la pista para que vuelvas.
       descansa: !!run && this.fase === 'jugando' && !this.transicion && !circleFiring(run),
+      diario: this.diario ? { pregunta: this.preguntaAnimo && this.fase === 'jugando' && !this.pausado, resumen: resumenDiario(this.diario) } : null,
     });
   }
 }

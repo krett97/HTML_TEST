@@ -557,6 +557,29 @@ sentido.
 por días 39, 59, 67, 69). El perfil "1 h en la guardia" pasó a **"1 h con la app abierta sin tocar"**: 29, 39,
 49 y 59 a las 3, 6, 12 y 24 h (igual que la guardia de antes); jugando sin parar, 39 a la 1.5 h.
 
+## 5t. Pruebas de diversión: termómetro de ritmo, diario y arranque suave (desde 0.26.4)
+
+Sin más jugadores que el creador, tres herramientas para saber dónde aburre o frustra:
+
+- **Termómetro de ritmo** (`npm run ritmo [min]`): el jugador simulado juega sin parar y, por zona, mide cada
+  cuánto pasa algo bueno (compra, nivel nuevo, algo que se abre), el tramo más largo sin un nivel nuevo, las
+  rachas de derrotas y los intentos con cada jefe. Con 5 h: Campo verde, algo bueno cada 26 s; Batalla y
+  Pradera, cada 36–44 s con tramos de ~13 min sin nivel nuevo; **Desierto y Montaña, cada 1.5–3 min y casi
+  2 h sin nivel nuevo (los jefes del 40 y del 50: 72 y 77 intentos)**: son los muros más grandes del juego.
+- **Diario de pruebas** (solo en la versión de prueba): anota sesiones, niveles (ganados/perdidos y cuánto
+  duraron), compras (por la barra o el árbol), lo que se abre y los anuncios; cada 10 min de juego pregunta
+  cómo te sientes (😀 😐 🙁, y una frase si quieres) sin pausar; en Ajustes se anota algo libre y se copia
+  todo para analizarlo (`src/core/diario.ts`).
+- **Partida de jugador nuevo** (navegador automático, 30 min desde cero, apuntando cada ~1.5 s y comprando
+  en la barra): perdió el nivel 1 tres veces en los primeros 2.5 minutos.
+
+**Arranque suave:** el simulador lo confirmó: tocando cada 2.5 s (como alguien nuevo) el nivel 1 (15 slimes
+en 20 s) **no se ganaba nunca** (0 de 25), y tocando cada 1.5 s solo la mitad de las veces. El límite no era
+el daño sino alcanzar a los que andan repartidos. Ahora los niveles 1 a 4 traen el 60, 65, 75 y 90 % de los
+enemigos (9, 15, 23 y 35) con su vida de siempre, y del 1 al 5 hay 10, 10, 8, 5 y 2 s de más; cada slime paga
+más, así el oro del nivel no cambia. Tocando cada 2.5 s el nivel 1 se gana siempre y se llega al 6 en 10 min;
+cada 1.5 s, el nivel 1 siempre.
+
 ## 5e. Misiones, gemas moradas y Reliquias (desde 0.6.0)
 
 Al pasar el nivel 10 (al vencer al Rey Slime) se abren las **misiones**, que dan **gemas moradas**, la
