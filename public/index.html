@@ -19,26 +19,19 @@
   <header class="top">
     <div class="brand">
       <span class="brand-name">Charla</span>
-      <span class="brand-sub">con Claude</span>
+      <span class="brand-sub" id="modeLabel">entrevista</span>
     </div>
     <div class="top-actions">
-      <label class="switch" title="Al terminar de hablar Claude, vuelve a escucharte solo">
-        <input type="checkbox" id="handsFree">
-        <span class="switch-track" aria-hidden="true"></span>
-        <span class="switch-label">Manos libres</span>
-      </label>
+      <button type="button" id="settingsBtn" class="icon-btn" aria-label="Ajustes" title="Ajustes">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="16" cy="7" r="2" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="10" cy="17" r="2" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+      </button>
       <button type="button" id="newChat" class="icon-btn" aria-label="Nueva conversación" title="Nueva conversación">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
       </button>
     </div>
   </header>
 
-  <main id="log" class="log" aria-live="polite">
-    <div class="empty" id="empty">
-      <p class="empty-title">Toca el círculo y habla.</p>
-      <p class="empty-text">Claude te contestará en voz alta en cuanto termines. Puedes interrumpirle tocando otra vez.</p>
-    </div>
-  </main>
+  <main id="log" class="log" aria-live="polite"></main>
 
   <section class="stage">
     <p id="live" class="live" aria-live="polite"></p>
@@ -50,6 +43,10 @@
       </span>
     </button>
     <p id="status" class="status">Toca para hablar</p>
+    <button type="button" id="continuous" class="pill" aria-pressed="false" title="El micrófono se queda siempre abierto: cada frase se envía al terminarla">
+      <span class="pill-dot" aria-hidden="true"></span>
+      <span id="continuousText">Activar escucha continua</span>
+    </button>
   </section>
 
   <form id="composer" class="composer" autocomplete="off">
@@ -58,6 +55,37 @@
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
     </button>
   </form>
+
+  <dialog id="settings" class="sheet">
+    <form method="dialog" id="settingsForm">
+      <h2>Ajustes</h2>
+      <fieldset class="modes">
+        <legend>Modo</legend>
+        <label class="mode-option">
+          <input type="radio" name="mode" value="interview">
+          <span><strong>Entrevista en inglés</strong><small>Escucha al entrevistador y te escribe al momento qué contestar, en inglés y como si fueras tú.</small></span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="mode" value="assistant">
+          <span><strong>Asistente de voz</strong><small>Hablas tú y Claude te contesta en voz alta.</small></span>
+        </label>
+      </fieldset>
+      <label class="field" id="profileField">
+        <span>Sobre mí</span>
+        <small>Tu experiencia, estudios, puntos fuertes, el puesto y la empresa… Claude lo usará para contestar como tú. Puedes escribirlo en español.</small>
+        <textarea id="profile" rows="8" maxlength="20000" placeholder="Ej.: 5 años de experiencia en desarrollo de software en… Antes trabajé en… Estudié… Me entrevisto para el puesto de … en …"></textarea>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="voiceOut">
+        <span>Leer las respuestas en voz alta</span>
+      </label>
+      <p class="hint">Si cambias el modo o «Sobre mí», empieza una conversación nueva.</p>
+      <div class="sheet-actions">
+        <button value="cancel" formnovalidate class="btn secondary">Cancelar</button>
+        <button value="save" class="btn primary">Guardar</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="/app.js" type="module"></script>
 </body>

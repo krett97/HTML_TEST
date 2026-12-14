@@ -33,14 +33,38 @@ const APP_PASSWORD = process.env.APP_PASSWORD || "";
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const MAX_USER_TEXT = 8000;
+const MAX_PROFILE_TEXT = 20000;
 
-// El prompt de sistema es fijo (sin fechas ni datos variables) para que la
-// caché de prompts funcione en cada turno de la conversación.
-const SYSTEM_PROMPT = `Eres un asistente de voz en el móvil del usuario. Lo que te llega es la transcripción automática de lo que el usuario ha dicho en voz alta, así que puede contener errores de reconocimiento: interpreta la intención más probable. Lo que escribes se lee en voz alta con un sintetizador de voz.
+// Los prompts de sistema no llevan fechas ni datos que cambien entre turnos:
+// así la caché de prompts sirve en cada turno de la conversación.
+
+// Modo asistente: hablas tú y Claude te contesta en voz alta.
+const ASSISTANT_PROMPT = `Eres un asistente de voz en el móvil del usuario. Lo que te llega es la transcripción automática de lo que el usuario ha dicho en voz alta, así que puede contener errores de reconocimiento: interpreta la intención más probable. Lo que escribes se lee en voz alta con un sintetizador de voz.
 
 Responde de forma directa, sin deliberar. Empieza con la respuesta en la primera frase, sin introducciones. Habla como en una conversación natural: frases cortas, normalmente dos o tres; extiéndete solo si el usuario pide detalle o una explicación larga. Si algo es ambiguo, haz una sola pregunta breve.
 
 No uses markdown, listas, viñetas, encabezados, tablas, emojis ni bloques de código, porque todo se lee en voz alta. Escribe los números, símbolos, unidades y abreviaturas tal como se dirían. Responde en el idioma en el que te hablen.`;
+
+// Modo entrevista: el micrófono oye al entrevistador y Claude escribe lo que
+// el usuario debería contestar, en primera persona y en inglés.
+function interviewPrompt(profile) {
+  const background = profile.trim()
+    ? profile.trim()
+    : "(The user hasn't written anything about themselves yet. Keep answers believable and general, without specific names, employers, dates or numbers.)";
+  return `You are helping the user during a live job interview held in English. Each message you receive is an automatic speech-to-text transcription of what the interviewer just said, so it may contain recognition errors or be cut into pieces: infer the most likely meaning.
+
+Reply with exactly what the user should say next: in English, in the first person, as if you were the user (the candidate). The user will read your reply out loud straight away, so:
+- Answer directly in the first sentence, so the user can start speaking while the rest appears.
+- Write natural, confident, conversational spoken English that is clear and easy to pronounce. Usually three to six sentences; keep small talk and simple questions to one or two.
+- Base every answer on the user's background below; it may be written in Spanish, so translate what you use. Never invent specific facts that aren't there (employers, job titles, dates, numbers, degrees, names); when a detail is missing, stay general but still sound genuine.
+- Stay consistent with what the user has already said earlier in this interview.
+- Output only the words to say: no markdown, lists, headings, labels, quotation marks, stage directions, translations or notes.
+- If the transcription needs no reply at all (background noise, filler like "okay" or "hmm", or it is clearly the candidate speaking rather than the interviewer), reply with exactly [skip] and nothing else. When the interviewer is explaining something, reply with a short natural acknowledgement or a brief relevant question instead.
+
+<user_background>
+${background}
+</user_background>`;
+}
 
 // Se crea al primer uso: así el servidor arranca aunque falte la clave y
 // puede explicar el problema en la propia app.
@@ -131,6 +155,14 @@ function contentForHistory(content) {
   return content.filter((b, i) => i >= lastFallback || !internal.has(b.type));
 }
 
+function systemPromptFor(mode, profile = "") {
+  if (mode === undefined || mode === "assistant") return ASSISTANT_PROMPT;
+  if (mode !== "interview") throw new HttpError(400, "Modo no válido.");
+  if (typeof profile !== "string") throw new HttpError(400, "Perfil no válido.");
+  if (profile.length > MAX_PROFILE_TEXT) throw new HttpError(400, "El texto «Sobre mí» es demasiado largo.");
+  return interviewPrompt(profile);
+}
+
 function describeError(err) {
   if (err instanceof Anthropic.CredentialsError || err instanceof Anthropic.AuthenticationError) {
     return "El servidor no tiene una clave de API válida (ANTHROPIC_API_KEY).";
@@ -156,6 +188,7 @@ async function handleChat(req, res) {
   }
   const body = await readJsonBody(req);
   const messages = validateMessages(body.messages);
+  const system = systemPromptFor(body.mode, body.profile);
 
   res.writeHead(200, {
     "Content-Type": "text/event-stream; charset=utf-8",
@@ -171,7 +204,7 @@ async function handleChat(req, res) {
   const stream = getClient().beta.messages.stream({
     model: MODEL,
     max_tokens: 64000,
-    system: SYSTEM_PROMPT,
+    system,
     messages,
     output_config: { effort: EFFORT },
     // Caché automática del historial: cada turno solo paga (y espera) lo nuevo.

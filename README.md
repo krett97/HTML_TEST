@@ -1,6 +1,20 @@
-# Charla: asistente de voz con Claude
+# Charla: entrevistas y conversación por voz con Claude
 
-Una app para el móvil: **tocas el círculo, hablas y Claude te contesta en voz alta al momento**. Se instala en la pantalla de inicio como cualquier app (es una PWA) y funciona en Android (Chrome) y en iPhone (Safari).
+Una app para el móvil que escucha y en la que Claude contesta al momento. Se instala en la pantalla de inicio como cualquier app (es una PWA) y funciona en Android (Chrome) y en iPhone (Safari). Tiene dos modos, que se eligen en **Ajustes**:
+
+- **Entrevista en inglés** (el modo por defecto): el móvil escucha al entrevistador y Claude **escribe al instante lo que tú deberías contestar, en inglés y en primera persona, como si fuera tú**. Las respuestas se basan en lo que pongas en **Sobre mí** (tu experiencia, estudios, el puesto, la empresa…; puedes escribirlo en español). Claude no se inventa datos concretos que no estén ahí.
+- **Asistente de voz**: hablas tú y Claude te contesta en voz alta.
+
+## Escucha continua
+
+Con el botón **Activar escucha continua** el micrófono se queda siempre abierto: cada vez que alguien termina una frase, se envía sola y el micrófono vuelve a abrirse. No hace falta tocar nada. La pantalla se mantiene encendida mientras está activa.
+
+- **Si lees en voz alta la respuesta que te propone**, la app reconoce que es la misma y no la toma como una pregunta nueva.
+- **Si el entrevistador hace la pregunta en varios trozos**, con pausas, la app los junta y Claude contesta a la pregunta completa.
+- **Ruidos y palabras sueltas** ("okay", "hmm") se ignoran: Claude decide que no hace falta contestar.
+- En el modo asistente, si hablas mientras Claude habla, **se calla y te escucha**.
+
+En el modo entrevista, la respuesta no se lee en voz alta (la oiría el entrevistador). Si usas auriculares y quieres oírla, actívalo en Ajustes.
 
 ## Cómo consigue responder "al instante"
 
@@ -11,9 +25,7 @@ Una app para el móvil: **tocas el círculo, hablas y Claude te contesta en voz 
 5. **Caché de la conversación**: en cada turno solo se procesa lo nuevo.
 6. **Respuestas cortas y habladas**: sin listas ni formato, pensadas para oírse.
 
-Debajo de cada respuesta verás cuánto tardó en llegar la primera palabra.
-
-Puedes **interrumpir** a Claude tocando el círculo mientras habla, y activar **Manos libres** para que vuelva a escucharte solo al terminar.
+Debajo de cada respuesta verás cuánto tardó en llegar la primera palabra. Tocando el círculo mientras Claude contesta, lo interrumpes.
 
 ## Estructura
 
@@ -21,7 +33,7 @@ Puedes **interrumpir** a Claude tocando el círculo mientras habla, y activar **
 server.js          Servidor Node: sirve la app y llama a la API de Claude (streaming)
 public/
   index.html       Interfaz
-  app.js           Micrófono, conversación y lectura en voz alta
+  app.js           Micrófono, modos, escucha continua y lectura en voz alta
   styles.css       Estilos
   manifest.webmanifest, sw.js, icon*   Para instalarla como app
 render.yaml        Despliegue en Render con un clic
@@ -88,11 +100,13 @@ La primera vez te pedirá permiso para el micrófono (y la contraseña, si pusis
 | `CHARLA_MODEL` | Modelo de Claude | `claude-opus-5-5` |
 | `PORT` | Puerto del servidor | `3000` |
 
-El comportamiento de Claude (tono, longitud de las respuestas, idioma…) se cambia en el texto `SYSTEM_PROMPT` de `server.js`.
+El comportamiento de Claude (tono, longitud de las respuestas, idioma…) se cambia en los textos `ASSISTANT_PROMPT` e `interviewPrompt` de `server.js`.
 
 ## Notas
 
 - **Navegadores**: el reconocimiento de voz funciona en Chrome (Android, ordenador) y Safari (iPhone, iPad, Mac). En Firefox puedes usar la caja de texto.
+- **Idioma del micrófono**: en el modo entrevista escucha en inglés; en el modo asistente, en el idioma del móvil.
+- **"Sobre mí"** se guarda solo en tu móvil y se envía con cada pregunta para que Claude conteste como tú.
 - **La voz** que lee las respuestas es la del sistema del móvil. Si suena robótica, instala o elige una voz en español de mejor calidad en los ajustes de texto a voz del teléfono; la app elige la mejor que encuentre.
 - **Coste**: cada mensaje se cobra por tokens en tu cuenta de la Claude Console. El historial completo se reenvía en cada turno (con caché, así que lo repetido sale mucho más barato); toca **+** para empezar una conversación nueva.
 - Si Claude rechaza una petición por sus filtros de seguridad, la API la reintenta automáticamente con un modelo de reserva.
