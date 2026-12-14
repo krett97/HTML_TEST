@@ -1,0 +1,14 @@
+# Despliegue en Render (https://render.com): New > Blueprint > elige este repositorio.
+services:
+  - type: web
+    name: charla
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: APP_PASSWORD
+        sync: false

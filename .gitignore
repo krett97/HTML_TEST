@@ -2,3 +2,7 @@
 Fotos para pagia/
 preview-manana.html
 .
+
+# App de voz
+node_modules/
+.env
