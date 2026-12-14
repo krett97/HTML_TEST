@@ -18,7 +18,7 @@ En el modo entrevista, la respuesta no se lee en voz alta (la oiría el entrevis
 
 ## Cómo consigue responder "al instante"
 
-1. **Tu voz se transcribe en el propio móvil** (reconocimiento de voz del navegador, gratis y sin esperas), y se envía en cuanto terminas la frase.
+1. **Tu voz la transcribe el reconocimiento de voz del navegador** (el servicio de Google en Chrome, el de Apple en Safari; gratis y muy rápido), y el texto se envía en cuanto terminas la frase. A Claude solo le llega texto, nunca audio.
 2. **La respuesta llega en streaming**: el servidor reenvía cada trozo de texto según Claude lo escribe.
 3. **Habla frase a frase**: en cuanto llega la primera frase completa, el móvil empieza a leerla mientras Claude sigue escribiendo el resto.
 4. **Esfuerzo bajo** (`CHARLA_EFFORT=low`): Claude razona poco antes de empezar a hablar, que es lo que más retrasa la primera palabra.
