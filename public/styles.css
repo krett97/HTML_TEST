@@ -9,6 +9,7 @@
   --accent-soft: rgba(226, 120, 90, 0.18);
   --listen: #8f7dff;
   --listen-soft: rgba(143, 125, 255, 0.22);
+  --you-text: #dcd5ff;
   --danger: #ff7a7a;
   --orb: 132px;
   color-scheme: dark;
@@ -105,14 +106,34 @@ button { font: inherit; color: inherit; }
 .empty-text { color: var(--muted); margin: 0; line-height: 1.5; font-size: 0.95rem; }
 
 .msg { max-width: 88%; line-height: 1.5; font-size: 1.02rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Lo que dices tú: violeta, en burbuja a la derecha */
 .msg.user {
   align-self: flex-end;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  padding: 9px 14px;
+  background: var(--listen-soft);
+  border: 1px solid rgba(143, 125, 255, 0.5);
+  color: var(--you-text);
+  padding: 8px 14px 10px;
   border-radius: 18px 18px 4px 18px;
 }
-.msg.assistant { align-self: flex-start; padding: 2px 2px; font-size: 1.08rem; }
+/* Lo que contesta Claude: texto claro con línea naranja a la izquierda */
+.msg.assistant {
+  align-self: flex-start;
+  color: var(--fg);
+  font-size: 1.08rem;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--accent);
+}
+.msg.user::before,
+.msg.assistant::before {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.msg.user::before { content: "Tú"; color: var(--listen); }
+.msg.assistant::before { content: "Claude"; color: var(--accent); }
 .msg.assistant.pending::after {
   content: "";
   display: inline-block;
