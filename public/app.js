@@ -74,7 +74,7 @@ const TEXT = {
     speaking: "Leyendo tu respuesta…",
     emptyTitle: "Modo entrevista en inglés",
     emptyText:
-      "Activa la escucha continua y deja el móvil cerca. Cuando el entrevistador hable, aquí aparecerá lo que puedes contestar, en inglés y como si fueras tú. Rellena «Sobre mí» en Ajustes para que las respuestas hablen de ti.",
+      "Activa la escucha continua y deja el móvil cerca. Cuando el entrevistador hable, aquí aparecerá lo que puedes contestar, en inglés y como si fueras tú. Cuéntale quién eres en «Sobre mí» (Ajustes): lo que no esté ahí lo improvisará según tu personalidad.",
   },
   assistant: {
     sub: "con Claude",

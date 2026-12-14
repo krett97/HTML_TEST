@@ -2,7 +2,7 @@
 
 Una app para el móvil que escucha y en la que Claude contesta al momento. Se instala en la pantalla de inicio como cualquier app (es una PWA) y funciona en Android (Chrome) y en iPhone (Safari). Tiene dos modos, que se eligen en **Ajustes**:
 
-- **Entrevista en inglés** (el modo por defecto): el móvil escucha al entrevistador y Claude **escribe al instante lo que tú deberías contestar, en inglés y en primera persona, como si fuera tú**. Las respuestas se basan en lo que pongas en **Sobre mí** (tu experiencia, estudios, el puesto, la empresa…; puedes escribirlo en español). Claude no se inventa datos concretos que no estén ahí.
+- **Entrevista en inglés** (el modo por defecto): el móvil escucha al entrevistador y Claude **escribe al instante lo que tú deberías contestar, en inglés y en primera persona, como si fuera tú**. Las respuestas se basan en lo que pongas en **Sobre mí**: de dónde eres, tu familia, estudios, trabajo, gustos y cómo es tu personalidad (escríbelo en español). Por ejemplo, si pones «Soy de Monterrey, nací ahí y a los 10 años me fui a vivir a Puebla con mi familia» y te preguntan *"Hi, where are you from?"*, la app te propone *"Hi! I'm from Monterrey. I was born there, and when I was ten I moved to Puebla with my family."* Si preguntan algo que no está en «Sobre mí» (aficiones, opiniones, anécdotas…), Claude lo improvisa según tu personalidad y lo mantiene coherente durante toda la conversación. Lo único que no se inventa son títulos, empresas, cargos, fechas o datos oficiales.
 - **Asistente de voz**: hablas tú y Claude te contesta en voz alta.
 
 ## Escucha continua
