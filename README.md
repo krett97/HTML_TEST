@@ -68,6 +68,7 @@ Abre http://localhost:3000 en Chrome, toca el círculo y habla.
 2. En [render.com](https://render.com): **New → Blueprint** y elige el repositorio y la rama donde está este código; usará `render.yaml`.
 3. Cuando te lo pida, rellena:
    - `ANTHROPIC_API_KEY`: tu clave de la API (https://platform.claude.com/settings/keys).
+     Si tienes Claude Max, Ultra o Team, tu plan incluye créditos de API cada mes: en claude.ai ve a **Settings → Billing → API credits** y vincula tu organización de la Console ([detalles](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)).
    - `APP_PASSWORD`: una contraseña cualquiera. **Ponla**: si no, cualquiera que encuentre la dirección podría gastar tu saldo.
 4. Render te dará una dirección `https://charla-xxxx.onrender.com`. Ábrela en el móvil.
 

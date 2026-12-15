@@ -25,6 +25,10 @@ try {
 
 const PORT = Number(process.env.PORT) || 3000;
 const MODEL = process.env.CHARLA_MODEL || "claude-opus-5-5";
+// Modelos con reintento automático en el servidor si rechazan una petición.
+const SERVER_FALLBACK_MODELS = new Set([
+  "claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5",
+]);
 // "low" = menos razonamiento antes de hablar = respuesta más rápida.
 // Sube a "medium" si notas que las respuestas pierden calidad.
 const EFFORT = process.env.CHARLA_EFFORT || "low";
@@ -212,9 +216,11 @@ async function handleChat(req, res) {
     // Caché automática del historial: cada turno solo paga (y espera) lo nuevo.
     cache_control: { type: "ephemeral" },
     // Si el modelo rechaza una petición por sus filtros de seguridad, la API la
-    // repite automáticamente con el modelo de reserva recomendado.
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
+    // repite automáticamente con el modelo de reserva recomendado (solo en los
+    // modelos que lo admiten; Haiku, por ejemplo, no tiene modelo de reserva).
+    ...(SERVER_FALLBACK_MODELS.has(MODEL)
+      ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }
+      : {}),
   });
 
   // Si el usuario interrumpe (o cierra la app), dejamos de generar y de pagar.
