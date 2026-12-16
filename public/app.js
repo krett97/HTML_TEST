@@ -30,6 +30,7 @@ const els = {
   profile: $("#profile"),
   profileField: $("#profileField"),
   voiceOut: $("#voiceOut"),
+  profileWarning: $("#profileWarning"),
 };
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -129,6 +130,8 @@ function render() {
   els.body.dataset.continuous = mic.continuous ? "on" : "off";
   els.body.dataset.mic = mic.rec ? "on" : "off";
   els.modeLabel.textContent = t.sub;
+  // Sin «Sobre mí», Claude no sabe nada de ti y se lo inventa todo.
+  els.profileWarning.hidden = !(isInterview() && !settings.profile.trim());
 
   let status = t.idle;
   if (state.notice) status = state.notice;
@@ -879,6 +882,8 @@ els.settingsBtn.addEventListener("click", () => {
   els.settings.returnValue = "";
   els.settings.showModal();
 });
+
+els.profileWarning.addEventListener("click", () => els.settingsBtn.click());
 
 els.settingsForm.addEventListener("change", (event) => {
   if (event.target.name === "mode") {
