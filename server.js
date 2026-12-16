@@ -75,8 +75,15 @@ ${background}
 // Se crea al primer uso: así el servidor arranca aunque falte la clave y
 // puede explicar el problema en la propia app.
 let anthropic;
+// La clave, limpia de espacios, saltos de línea o comillas que se cuelan al pegarla.
+const API_KEY = (process.env.ANTHROPIC_API_KEY ?? "").trim().replace(/^["']+|["']+$/g, "").trim();
+function apiKeyStatus() {
+  if (!API_KEY) return "missing";
+  return /^sk-ant-[A-Za-z0-9_-]+$/.test(API_KEY) ? "ok" : "unexpected-format";
+}
 function getClient() {
-  anthropic ??= new Anthropic();
+  // Sin ANTHROPIC_API_KEY, el SDK busca otras credenciales (p. ej. `ant auth login`).
+  anthropic ??= API_KEY ? new Anthropic({ apiKey: API_KEY }) : new Anthropic();
   return anthropic;
 }
 
@@ -170,8 +177,12 @@ function systemPromptFor(mode, profile = "") {
 }
 
 function describeError(err) {
-  if (err instanceof Anthropic.CredentialsError || err instanceof Anthropic.AuthenticationError) {
-    return "El servidor no tiene una clave de API válida (ANTHROPIC_API_KEY).";
+  if (err instanceof Anthropic.CredentialsError) {
+    return "El servidor no tiene clave de API: falta ANTHROPIC_API_KEY (en Render: Environment).";
+  }
+  if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
+    const detail = err.error?.error?.message ?? err.message;
+    return `La API de Claude rechazó la clave ANTHROPIC_API_KEY (${err.status}: ${detail}). Revisa que la copiaste completa y que sigue activa en la Claude Console.`;
   }
   if (err instanceof Anthropic.RateLimitError) {
     return "Demasiadas peticiones seguidas. Espera unos segundos y vuelve a intentarlo.";
@@ -276,7 +287,12 @@ const server = http.createServer(async (req, res) => {
     if (req.url === "/api/chat" && req.method === "POST") {
       await handleChat(req, res);
     } else if (req.url === "/api/health" && req.method === "GET") {
-      sendJson(res, 200, { ok: true, model: MODEL, passwordRequired: Boolean(APP_PASSWORD) });
+      sendJson(res, 200, {
+        ok: true,
+        model: MODEL,
+        passwordRequired: Boolean(APP_PASSWORD),
+        apiKey: apiKeyStatus(),
+      });
     } else if (req.method === "GET" || req.method === "HEAD") {
       await serveStatic(req, res);
     } else {
@@ -292,6 +308,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Charla escuchando en http://localhost:${PORT}  (modelo: ${MODEL}, esfuerzo: ${EFFORT})`);
+  console.log(`Clave de API: ${apiKeyStatus()}${API_KEY ? ` (${API_KEY.length} caracteres)` : ""}`);
   if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
     console.log("Aviso: ANTHROPIC_API_KEY no está definida; se intentará usar el perfil de `ant auth login`.");
   }
