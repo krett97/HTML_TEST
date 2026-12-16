@@ -98,6 +98,7 @@ const state = {
   history: [], // conversación tal como se envía a la API
   turn: null, // respuesta en curso
   recentAnswers: [], // últimas respuestas de Claude (para reconocer el eco)
+  queued: [], // lo oído mientras se escribía una respuesta que ya podías estar leyendo
   echoUntil: 0,
   notice: "", // aviso puntual en la línea de estado
   password: localStorage.getItem("appPassword") || "",
@@ -161,13 +162,14 @@ function renderEmpty() {
   els.log.replaceChildren(box);
 }
 
-function addMessage(role, text = "") {
+function addMessage(role, text = "", { hidden = false } = {}) {
   els.log.querySelector(".empty")?.remove();
   const el = document.createElement("div");
   el.className = `msg ${role}`;
   el.textContent = text;
+  el.hidden = hidden;
   els.log.append(el);
-  scrollToEnd();
+  if (!hidden) scrollToEnd();
   return el;
 }
 
@@ -335,15 +337,77 @@ function words(text) {
     .filter(Boolean);
 }
 
-function answerBigrams() {
-  const set = new Set();
-  const refs = [...state.recentAnswers, state.turn?.partial || ""];
-  for (const ref of refs) {
-    const w = words(ref);
-    for (let i = 0; i < w.length - 1; i++) set.add(`${w[i]} ${w[i + 1]}`);
-    if (w.length === 1) set.add(w[0]);
+// Números escritos con letras o con cifras cuentan igual ("twelve" = "12").
+const NUMBER_WORDS = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+  seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50,
+  sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+const FILLERS = new Set(["uh", "um", "umm", "uhm", "erm", "er", "ah", "eh", "hmm", "mm"]);
+const YOU_WORDS = new Set(["you", "your", "yours", "yourself", "youre"]);
+const ECHO_THRESHOLD = 0.55;
+
+function echoWords(text) {
+  const out = [];
+  for (const w of words(text)) {
+    if (FILLERS.has(w)) continue;
+    const n = NUMBER_WORDS[w];
+    if (n === undefined) out.push(w);
+    else if (n < 10 && /^[2-9]0$/.test(out.at(-1) ?? "")) out[out.length - 1] = String(Number(out.at(-1)) + n);
+    else out.push(String(n));
   }
-  return set;
+  return out;
+}
+
+function editDistance(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+// Misma palabra, aunque el reconocimiento la haya oído un poco distinta.
+function sameWord(a, b) {
+  if (a === b) return true;
+  if (a.length < 4 || b.length < 4) return false;
+  return editDistance(a, b) <= Math.floor(Math.max(a.length, b.length) / 4);
+}
+
+// Para cada prefijo de `u`, cuántas de sus palabras aparecen, en orden, en `r`.
+function alignedCounts(u, r) {
+  const counts = [0];
+  let prev = new Array(r.length + 1).fill(0);
+  for (let i = 1; i <= u.length; i++) {
+    const cur = [0];
+    for (let j = 1; j <= r.length; j++) {
+      cur[j] = sameWord(u[i - 1], r[j - 1]) ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+    }
+    prev = cur;
+    counts.push(cur[r.length]);
+  }
+  return counts;
+}
+
+// Las respuestas de Claude con las que puede coincidir lo que se oye.
+function echoRefs() {
+  return [...state.recentAnswers, state.turn?.partial || ""]
+    .map(echoWords)
+    .filter((w) => w.length);
+}
+
+// 0–1: cuánto se parece `u` a leer en voz alta `r`. Quien pregunta habla de
+// "you"; la respuesta, de "I": si aparece "you" y la respuesta no lo tiene,
+// casi seguro es el entrevistador.
+function echoScore(u, r) {
+  let score = alignedCounts(u, r)[u.length] / u.length;
+  if (u.some((w) => YOU_WORDS.has(w)) && !r.some((w) => YOU_WORDS.has(w))) score -= 0.25;
+  return score;
 }
 
 // Solo hace falta filtrar cuando puede haber eco: en entrevista (lees tú la
@@ -354,26 +418,30 @@ function echoPossible() {
 }
 
 // Quita del principio lo que coincide con la respuesta (p. ej. el final de la
-// frase que se estaba leyendo antes de que alguien hablara).
+// frase que estabas leyendo cuando el entrevistador empezó a hablar).
 function stripEcho(text) {
-  const w = words(text);
-  const ref = answerBigrams();
-  let i = 0;
-  while (i < w.length - 1 && ref.has(`${w[i]} ${w[i + 1]}`)) i++;
-  if (i < 2) return text.trim();
-  // Conserva el texto original desde la primera palabra que no es eco.
-  const original = text.trim().split(/\s+/);
-  return original.length === w.length ? original.slice(i + 1).join(" ") : w.slice(i + 1).join(" ");
+  const u = echoWords(text);
+  if (u.length < 4) return text.trim();
+  let best = { k: 0, score: 0, matched: 0 };
+  for (const r of echoRefs()) {
+    const counts = alignedCounts(u, r);
+    for (let k = 1; k < u.length; k++) {
+      const score = 3 * counts[k] - 2 * k; // premia coincidir, castiga lo que no
+      if (score > best.score) best = { k, score, matched: counts[k] };
+    }
+  }
+  // Solo si lo que queda parece una frase, no una palabra mal oída al final.
+  if (best.matched < 3 || best.matched / best.k < 0.6 || u.length - best.k < 3) return text.trim();
+  return u.slice(best.k).join(" ");
 }
 
 function soundsLikeAnswer(text) {
-  const w = words(text);
-  if (!w.length) return true;
-  const ref = answerBigrams();
-  if (w.length === 1) return ref.has(w[0]) || [...ref].some((b) => b.split(" ").includes(w[0]));
-  let hits = 0;
-  for (let i = 0; i < w.length - 1; i++) if (ref.has(`${w[i]} ${w[i + 1]}`)) hits++;
-  return hits / (w.length - 1) >= 0.6;
+  const u = echoWords(text);
+  if (!u.length) return true;
+  const refs = echoRefs();
+  if (!refs.length) return false;
+  const best = Math.max(...refs.map((r) => echoScore(u, r)));
+  return u.length <= 2 ? best >= 1 : best >= ECHO_THRESHOLD;
 }
 
 function rememberAnswer(text) {
@@ -404,14 +472,16 @@ function startMic() {
   let finalText = "";
   let interimText = "";
   let delivered = false;
+  let heardAt = 0; // cuándo empezó a oírse esta frase
   const deliver = (text) => {
     if (delivered || !text.trim()) return;
     delivered = true;
     els.live.textContent = "";
-    onUtterance(text);
+    onUtterance(text, { heardAt: heardAt || performance.now() });
   };
 
   rec.onresult = (event) => {
+    heardAt ||= performance.now();
     mic.failures = 0;
     if (state.notice.startsWith("Problemas")) state.notice = "";
     interimText = "";
@@ -498,22 +568,42 @@ function maybeStopSpeaking(heard) {
 }
 
 // Una frase completa del micrófono.
-function onUtterance(raw) {
+function onUtterance(raw, { heardAt = performance.now() } = {}) {
   let text = raw.trim();
   if (echoPossible()) {
+    if (soundsLikeAnswer(text)) return; // es la respuesta de Claude: se ignora
     text = stripEcho(text);
-    if (!text || soundsLikeAnswer(text)) return; // es la respuesta de Claude: se ignora
+    if (!text || soundsLikeAnswer(text)) return;
   }
   if (!text) return;
   const turn = state.turn;
-  // La pregunta seguía (Claude aún no había empezado a contestar, o en
-  // entrevista aún no había terminado): se junta con lo anterior.
-  if (turn && !turn.done && (!turn.partial || isInterview())) {
-    discardTurn(turn);
-    ask(`${turn.userMsg.content} ${text}`, { userBubble: turn.userBubble });
-    return;
+  if (turn && !turn.done) {
+    // En entrevista, si la respuesta ya se veía cuando empezaste a hablar,
+    // puede que la estés leyendo: no se toca. Lo oído se revisa al terminar,
+    // con la respuesta completa delante.
+    if (isInterview() && turn.shownAt && heardAt > turn.shownAt + 600) {
+      state.queued.push(text);
+      return;
+    }
+    // La pregunta seguía (Claude aún no había empezado a contestar, o en
+    // entrevista la respuesta acababa de aparecer): se junta con lo anterior.
+    if (!turn.partial || isInterview()) {
+      discardTurn(turn);
+      ask(`${turn.userMsg.content} ${text}`, { userBubble: turn.userBubble });
+      return;
+    }
   }
   ask(text);
+}
+
+// Lo que se oyó mientras se escribía la respuesta: si no era tu lectura, es
+// una pregunta nueva.
+function flushQueued() {
+  const heard = state.queued.splice(0);
+  const rest = heard
+    .map((t) => (soundsLikeAnswer(t) ? "" : stripEcho(t)))
+    .filter((t) => t && !soundsLikeAnswer(t));
+  if (rest.length) ask(rest.join(" "));
 }
 
 // ---------------------------------------------------------------------------
@@ -549,11 +639,15 @@ async function ask(text, { userBubble } = {}) {
   interrupt();
   state.notice = "";
   const userMsg = { role: "user", content: text };
+  // En entrevista no se muestra nada hasta que llega una respuesta de verdad:
+  // si Claude decide que no había nada que contestar ([skip]), la pantalla ni
+  // se mueve y puedes seguir leyendo.
+  const hidden = isInterview();
   if (userBubble?.isConnected) userBubble.textContent = text;
-  else userBubble = addMessage("user", text);
-  const bubble = addMessage("assistant");
+  else userBubble = addMessage("user", text, { hidden });
+  const bubble = addMessage("assistant", "", { hidden });
   bubble.classList.add("pending");
-  if (isInterview()) scrollToQuestion(userBubble);
+  if (isInterview() && !userBubble.hidden) scrollToQuestion(userBubble);
 
   const turn = {
     userMsg,
@@ -566,6 +660,12 @@ async function ask(text, { userBubble } = {}) {
     controller: new AbortController(),
     startedAt: performance.now(),
     firstTextAt: 0,
+    shownAt: 0, // cuándo apareció en pantalla la respuesta
+  };
+  const reveal = () => {
+    userBubble.hidden = false;
+    bubble.hidden = false;
+    turn.shownAt ||= performance.now();
   };
   turn.speaker = new Speaker({
     enabled: settings.voice,
@@ -588,6 +688,7 @@ async function ask(text, { userBubble } = {}) {
         if (!turn.firstTextAt) turn.firstTextAt = performance.now();
         turn.partial += data.text;
         if (mightBeSkip(turn.partial) || isSkip(turn.partial)) continue; // aún no se sabe si es [skip]
+        reveal();
         bubble.textContent = turn.partial;
         turn.speaker.push(turn.partial.slice(turn.shown));
         turn.shown = turn.partial.length;
@@ -602,6 +703,7 @@ async function ask(text, { userBubble } = {}) {
         turn.done = true;
         turn.refused = true; // no se guarda en el historial
         turn.partial = data.message;
+        reveal();
         bubble.textContent = data.message;
         turn.speaker.push(data.message);
       } else if (event === "error") {
@@ -616,8 +718,10 @@ async function ask(text, { userBubble } = {}) {
       state.turn = null;
       turn.speaker.cancel();
       bubble.remove();
-      userBubble.classList.add("skipped");
-      return render();
+      if (userBubble.hidden) userBubble.remove();
+      else userBubble.classList.add("skipped");
+      render();
+      return flushQueued();
     }
     if (turn.firstTextAt) {
       addMeta(bubble, `primera palabra en ${((turn.firstTextAt - turn.startedAt) / 1000).toFixed(1)} s`);
@@ -628,9 +732,11 @@ async function ask(text, { userBubble } = {}) {
     state.turn = null;
     turn.speaker.cancel();
     bubble.classList.remove("pending");
+    userBubble.hidden = false;
     if (!turn.shown) bubble.remove();
     addMessage("error", err.message || "Algo ha fallado.");
     setNotice("Algo ha fallado. Vuelve a intentarlo.");
+    flushQueued();
   }
 }
 
@@ -668,6 +774,7 @@ function finishTurn(turn) {
   if (!turn.refused) rememberAnswer(turn.partial);
   state.echoUntil = performance.now() + 2500; // el micro puede tardar en entregar el eco
   render();
+  flushQueued();
 }
 
 // Descarta del todo la respuesta en curso (para volver a pedirla).
@@ -696,6 +803,7 @@ function interrupt() {
       rememberAnswer(said);
     } else {
       state.history.push(turn.userMsg); // la pregunta queda; se unirá con la siguiente
+      turn.userBubble.hidden = false;
       turn.bubble.remove();
     }
   } else if (turn.partial && !turn.refused && !turn.skip) {
@@ -709,6 +817,7 @@ function newConversation(notice) {
   interrupt();
   state.history = [];
   state.recentAnswers = [];
+  state.queued = [];
   els.live.textContent = "";
   renderEmpty();
   if (notice) setNotice(notice);
