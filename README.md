@@ -10,6 +10,7 @@ Una app para el móvil que escucha y en la que Claude contesta al momento. Se in
 Con el botón **Activar escucha continua** el micrófono se queda siempre abierto: cada vez que alguien termina una frase, se envía sola y el micrófono vuelve a abrirse. No hace falta tocar nada. La pantalla se mantiene encendida mientras está activa.
 
 - **Si lees en voz alta la respuesta que te propone**, la app reconoce que es la misma y no la toma como una pregunta nueva, aunque el reconocimiento entienda mal algunas palabras. Puedes empezar a leer en cuanto aparece la primera frase: la respuesta no se corta, y lo que diga el entrevistador mientras tanto se contesta al terminar.
+- **La respuesta te sigue mientras lees**, como un teleprompter: lo que ya leíste se atenúa y el texto sube solo, sin hacer scroll. Con la escucha continua activada, los controles se reducen a una franja abajo y se oculta la caja de texto (para escribir, para la escucha continua).
 - **Si el entrevistador hace la pregunta en varios trozos**, con pausas, la app los junta y Claude contesta a la pregunta completa.
 - **Ruidos y palabras sueltas** ("okay", "hmm") se ignoran: Claude decide que no hace falta contestar.
 - En el modo asistente, si hablas mientras Claude habla, **se calla y te escucha**.

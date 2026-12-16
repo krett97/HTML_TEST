@@ -100,6 +100,7 @@ const state = {
   turn: null, // respuesta en curso
   recentAnswers: [], // últimas respuestas de Claude (para reconocer el eco)
   queued: [], // lo oído mientras se escribía una respuesta que ya podías estar leyendo
+  reading: null, // en entrevista: la respuesta que estás leyendo y por dónde vas
   echoUntil: 0,
   notice: "", // aviso puntual en la línea de estado
   password: localStorage.getItem("appPassword") || "",
@@ -146,7 +147,7 @@ function render() {
   );
   els.continuous.setAttribute("aria-pressed", String(mic.continuous));
   els.continuousText.textContent = mic.continuous
-    ? "Escucha continua activada · tocar para parar"
+    ? "Escucha continua · tocar para parar"
     : "Activar escucha continua";
 }
 
@@ -447,6 +448,67 @@ function soundsLikeAnswer(text) {
   return u.length <= 2 ? best >= 1 : best >= ECHO_THRESHOLD;
 }
 
+// ---------------------------------------------------------------------------
+// Seguir tu lectura (entrevista): lo ya leído se atenúa y la respuesta se
+// desplaza sola, como un teleprompter, para que no tengas que hacer scroll.
+// ---------------------------------------------------------------------------
+
+function tokenize(text) {
+  const tokens = [];
+  for (const m of text.matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’]*/gu)) {
+    const w = echoWords(m[0])[0];
+    if (w) tokens.push({ w, end: m.index + m[0].length });
+  }
+  return tokens;
+}
+
+// La respuesta se pinta en dos partes: lo leído (atenuado) y lo que falta.
+function makeReadingParts(bubble) {
+  const textEl = document.createElement("span");
+  textEl.className = "answer-text";
+  const readEl = document.createElement("span");
+  readEl.className = "read";
+  const cursorEl = document.createElement("span");
+  cursorEl.className = "cursor";
+  const restEl = document.createElement("span");
+  textEl.append(readEl, cursorEl, restEl);
+  bubble.append(textEl);
+  return { readEl, cursorEl, restEl };
+}
+
+function paintAnswer(r) {
+  const cut = r.pos > 0 ? r.tokens[r.pos - 1].end : 0;
+  r.readEl.textContent = r.text.slice(0, cut);
+  r.restEl.textContent = r.text.slice(cut);
+}
+
+// Mantiene lo que vas a leer en el tercio superior de la pantalla.
+function keepReadingInView(r) {
+  const log = els.log.getBoundingClientRect();
+  const at = r.cursorEl.getBoundingClientRect().top;
+  if (at > log.top + log.height * 0.45) {
+    els.log.scrollTo({ top: els.log.scrollTop + (at - (log.top + log.height * 0.25)), behavior: "smooth" });
+  }
+}
+
+// Con lo que el micrófono va oyendo, busca por dónde vas leyendo.
+function followReading(heard) {
+  const r = state.reading;
+  if (!r?.tokens.length || !r.bubble.isConnected) return;
+  const u = echoWords(heard).slice(-8);
+  if (u.length < 2) return;
+  const start = Math.max(0, r.pos - 8);
+  const ref = r.tokens.slice(start, start + 60).map((t) => t.w);
+  const counts = alignedCounts(ref, u); // counts[j]: coincidencias con las j primeras palabras
+  const best = counts[ref.length];
+  if (best < Math.max(2, Math.ceil(u.length * 0.5))) return;
+  const pos = start + counts.indexOf(best);
+  if (pos <= r.pos) return;
+  r.pos = pos;
+  paintAnswer(r);
+  keepReadingInView(r);
+}
+
 function rememberAnswer(text) {
   if (!text?.trim()) return;
   state.recentAnswers = [...state.recentAnswers, text].slice(-2);
@@ -496,6 +558,7 @@ function startMic() {
     const heard = finalText + interimText;
     els.live.textContent = heard;
     maybeStopSpeaking(heard);
+    if (isInterview()) followReading(heard);
     // En cuanto hay frase final, se envía sin esperar a que se cierre el micro.
     if (finalText.trim()) {
       deliver(finalText);
@@ -650,6 +713,7 @@ async function ask(text, { userBubble } = {}) {
   else userBubble = addMessage("user", text, { hidden });
   const bubble = addMessage("assistant", "", { hidden });
   bubble.classList.add("pending");
+  const parts = isInterview() ? makeReadingParts(bubble) : null;
   if (isInterview() && !userBubble.hidden) scrollToQuestion(userBubble);
 
   const turn = {
@@ -668,7 +732,10 @@ async function ask(text, { userBubble } = {}) {
   const reveal = () => {
     userBubble.hidden = false;
     bubble.hidden = false;
-    turn.shownAt ||= performance.now();
+    if (turn.shownAt) return;
+    turn.shownAt = performance.now();
+    // A partir de ahora, lo que leas se sigue sobre esta respuesta.
+    if (parts) state.reading = { bubble, ...parts, text: "", tokens: [], pos: 0 };
   };
   turn.speaker = new Speaker({
     enabled: settings.voice,
@@ -692,11 +759,17 @@ async function ask(text, { userBubble } = {}) {
         turn.partial += data.text;
         if (mightBeSkip(turn.partial) || isSkip(turn.partial)) continue; // aún no se sabe si es [skip]
         reveal();
-        bubble.textContent = turn.partial;
+        const r = state.reading;
+        if (r?.bubble === bubble) {
+          r.text = turn.partial;
+          r.tokens = tokenize(r.text);
+          paintAnswer(r);
+        } else bubble.textContent = turn.partial;
         turn.speaker.push(turn.partial.slice(turn.shown));
         turn.shown = turn.partial.length;
-        if (isInterview()) scrollToQuestion(userBubble);
-        else scrollToEnd();
+        // En entrevista la pregunta queda arriba, salvo que ya estés leyendo.
+        if (!isInterview()) scrollToEnd();
+        else if (!(r?.bubble === bubble && r.pos > 0)) scrollToQuestion(userBubble);
         render();
       } else if (event === "done") {
         turn.done = true;
@@ -707,6 +780,7 @@ async function ask(text, { userBubble } = {}) {
         turn.refused = true; // no se guarda en el historial
         turn.partial = data.message;
         reveal();
+        if (state.reading?.bubble === bubble) state.reading = null;
         bubble.textContent = data.message;
         turn.speaker.push(data.message);
       } else if (event === "error") {
@@ -787,6 +861,7 @@ function discardTurn(turn) {
   turn.controller.abort();
   turn.speaker.cancel();
   turn.bubble.remove();
+  if (state.reading?.bubble === turn.bubble) state.reading = null;
 }
 
 // Corta la respuesta en curso (voz y red). Lo que Claude llegó a decir se
@@ -821,6 +896,7 @@ function newConversation(notice) {
   state.history = [];
   state.recentAnswers = [];
   state.queued = [];
+  state.reading = null;
   els.live.textContent = "";
   renderEmpty();
   if (notice) setNotice(notice);
